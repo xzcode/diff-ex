@@ -8,7 +8,7 @@ import {compareDocuments,differs,type DocumentRow} from '../lib/document-compare
 import {cancelJob,isDesktop} from '../lib/bridge'
 import {translate} from '../lib/i18n'
 import {newDocument} from '../lib/workspace'
-import {compareRaster,rasterCanvas,type Raster,type ImageStats} from '../lib/image-diff'
+import {compareRasterAsync,rasterCanvas,type Raster,type ImageStats} from '../lib/image-diff'
 const props=defineProps<{left?:AssetReader;right?:AssetReader;language:Language}>()
 const emit=defineEmits<{'open-pair':[left:TextDocument|null,right:TextDocument|null,title:string]}>()
 const t=(key:string)=>translate(props.language,key)
@@ -23,12 +23,12 @@ const visible=computed(()=>filtered.value.slice(page.value*PAGE,(page.value+1)*P
 const counts=computed(()=>({text:rows.value.filter(r=>r.textStatus==='different'||r.textStatus==='leftOnly'||r.textStatus==='rightOnly').length,layout:rows.value.filter(r=>r.layoutStatus==='different').length,unknown:rows.value.filter(r=>r.textStatus==='unknown'||r.layoutStatus==='unknown').length}))
 const canCompare=computed(()=>isDesktop&&!!props.left?.ref.path&&!!props.right?.ref.path)
 const canRender=computed(()=>!!selected.value?.left?.page&&!!selected.value?.right?.page&&a.value?.format==='PDF'&&b.value?.format==='PDF'&&canCompare.value)
-let generation=0,jobIds:string[]=[],renderGeneration=0,renderIds:string[]=[]
+let generation=0,jobIds:string[]=[],renderGeneration=0,pixelGeneration=0,renderIds:string[]=[]
 const dpi=ref(96),tolerance=ref(0),mode=ref<'side'|'heat'>('side')
 const leftRaster=shallowRef<Raster>(),rightRaster=shallowRef<Raster>(),imageStats=shallowRef<ImageStats>()
 const leftCanvas=ref<HTMLCanvasElement>(),rightCanvas=ref<HTMLCanvasElement>(),heatCanvas=ref<HTMLCanvasElement>()
 function stopLoad(){generation++;for(const id of jobIds)void cancelJob(id).catch(()=>{});jobIds=[];busy.value=false}
-function stopRender(){renderGeneration++;for(const id of renderIds)void cancelJob(id).catch(()=>{});renderIds=[];rendering.value=false}
+function stopRender(){renderGeneration++;pixelGeneration++;for(const id of renderIds)void cancelJob(id).catch(()=>{});renderIds=[];rendering.value=false}
 function clearRender(){stopRender();leftRaster.value=undefined;rightRaster.value=undefined;imageStats.value=undefined;renderError.value=''}
 watch([()=>props.left,()=>props.right],()=>{stopLoad();clearRender();a.value=undefined;b.value=undefined;error.value='';selected.value=undefined})
 watch([rows,filter,search],()=>{page.value=0;selected.value=undefined})
@@ -61,7 +61,7 @@ async function paint(){
   if(mode.value==='side'){draw(leftCanvas.value,leftRaster.value);draw(rightCanvas.value,rightRaster.value)}
   else if(imageStats.value){const s=imageStats.value;draw(heatCanvas.value,{width:s.width,height:s.height,data:s.heat})}
 }
-function recalculate(){if(!leftRaster.value||!rightRaster.value)return;try{imageStats.value=compareRaster(leftRaster.value,rightRaster.value,tolerance.value);void paint()}catch(e){renderError.value=String(e)}}
+async function recalculate(){if(!leftRaster.value||!rightRaster.value)return;const id=++pixelGeneration;try{const next=await compareRasterAsync(leftRaster.value,rightRaster.value,tolerance.value,()=>id===pixelGeneration);if(id===pixelGeneration){imageStats.value=next;void paint()}}catch(e){if(id===pixelGeneration)renderError.value=String(e)}}
 watch(tolerance,recalculate);watch(mode,()=>void paint())
 async function render(){
   if(!canRender.value||rendering.value)return
@@ -72,7 +72,7 @@ async function render(){
     const [a,b]=await Promise.all([renderPdf(props.left!.ref,l,dpi.value,renderIds[0]!),renderPdf(props.right!.ref,r,dpi.value,renderIds[1]!)])
     const [x,y]=await Promise.all([pngRaster(a),pngRaster(b)])
     if(id!==renderGeneration)return
-    leftRaster.value=x;rightRaster.value=y;recalculate()
+    leftRaster.value=x;rightRaster.value=y;await recalculate()
   }catch(e){if(id===renderGeneration)renderError.value=String(e)}
   finally{if(id===renderGeneration){rendering.value=false;renderIds=[]}}
 }

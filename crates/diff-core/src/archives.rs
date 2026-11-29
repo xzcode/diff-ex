@@ -295,14 +295,11 @@ pub fn compare_archives(
     right: &AssetRef,
     flag: &AtomicBool,
 ) -> Result<ArchiveResult, String> {
-    let (mut a, left_format) = load(left, flag)?;
-    let (mut b, right_format) = load(right, flag)?;
-    let paths: BTreeSet<String> = a.items.keys().chain(b.items.keys()).cloned().collect();
-    let mut entries = Vec::with_capacity(paths.len());
-    for path in paths {
+    let (a, left_format) = load(left, flag)?;
+    let (b, right_format) = load(right, flag)?;
+    let mut entries = Vec::with_capacity(a.items.len().max(b.items.len()));
+    for (path,l,r) in crate::ordered::pairs(a.items,b.items) {
         cancelled(flag)?;
-        let l = a.items.remove(&path);
-        let r = b.items.remove(&path);
         let status = match (&l, &r) {
             (Some(x), Some(y)) if x.error.is_some() || y.error.is_some() => "error",
             (Some(x), None) if x.error.is_some() => "error",

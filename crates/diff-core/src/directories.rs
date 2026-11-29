@@ -4,7 +4,7 @@ use ignore::{
     WalkBuilder,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::AtomicBool;
@@ -338,20 +338,13 @@ pub fn compare_directories(
     let right = canonical_root(right)?;
     let left_items = scan(&left, options, cancel)?;
     let right_items = scan(&right, options, cancel)?;
-    let keys: BTreeSet<_> = left_items
-        .keys()
-        .chain(right_items.keys())
-        .cloned()
-        .collect();
     let mut left_policy = IgnorePolicy::new(&left, options)?;
     let mut right_policy = IgnorePolicy::new(&right, options)?;
     let mut entries = BTreeMap::new();
-    for key in keys {
+    for (key,l,r) in crate::ordered::pairs(left_items,right_items) {
         cancelled(cancel)?;
-        let l = left_items.get(&key);
-        let r = right_items.get(&key);
-        let li = l.and_then(|v| v.info.clone());
-        let ri = r.and_then(|v| v.info.clone());
+        let li = l.as_ref().and_then(|v| v.info.clone());
+        let ri = r.as_ref().and_then(|v| v.info.clone());
         let is_dir = li
             .as_ref()
             .or(ri.as_ref())
@@ -359,10 +352,7 @@ pub fn compare_directories(
         if left_policy.ignored(&key, is_dir)? || right_policy.ignored(&key, is_dir)? {
             continue;
         }
-        let error = l
-            .and_then(|v| v.error.as_ref())
-            .or(r.and_then(|v| v.error.as_ref()))
-            .cloned();
+        let error = l.and_then(|v| v.error).or_else(||r.and_then(|v| v.error));
         let status = if error.is_some() {
             EntryStatus::Error
         } else {

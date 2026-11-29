@@ -3,15 +3,15 @@ import {computed,nextTick,onBeforeUnmount,ref,shallowRef,watch} from 'vue'
 import {ImageIcon,Layers,SplitSquareHorizontal,Columns2,ScanLine} from 'lucide-vue-next'
 import type {AssetSettings,Language} from '../contracts'
 import type {AssetReader} from '../lib/asset-io'
-import {compareRaster,decodeRaster,rasterCanvas,type Raster,type ImageStats} from '../lib/image-diff'
+import {compareRasterAsync,decodeRaster,rasterCanvas,type Raster,type ImageStats} from '../lib/image-diff'
 import {translate} from '../lib/i18n'
 const props=defineProps<{left?:AssetReader;right?:AssetReader;language:Language;settings:AssetSettings}>()
 const emit=defineEmits<{'update-settings':[patch:Partial<AssetSettings>]}>()
 const t=(key:string,...args:(string|number)[])=>translate(props.language,key,...args)
 const a=shallowRef<Raster>(),b=shallowRef<Raster>()
 const leftCanvas=ref<HTMLCanvasElement>(),rightCanvas=ref<HTMLCanvasElement>(),composite=ref<HTMLCanvasElement>()
-const stats=shallowRef<ImageStats>(),loading=ref(false),error=ref(''),zoom=ref('fit')
-let generation=0,paintGeneration=0,sourceA:HTMLCanvasElement|undefined,sourceB:HTMLCanvasElement|undefined
+const stats=shallowRef<ImageStats>(),loading=ref(false),comparing=ref(false),error=ref(''),zoom=ref('fit')
+let generation=0,paintGeneration=0,compareGeneration=0,sourceA:HTMLCanvasElement|undefined,sourceB:HTMLCanvasElement|undefined
 const modes=[{value:'side',key:'Side by side',icon:Columns2},{value:'overlay',key:'Overlay',icon:Layers},{value:'split',key:'Split view',icon:SplitSquareHorizontal},{value:'heat',key:'Heatmap',icon:ScanLine}] as const
 const mode=computed(()=>props.settings.imageMode),width=computed(()=>Math.max(a.value?.width||0,b.value?.width||0)),height=computed(()=>Math.max(a.value?.height||0,b.value?.height||0))
 const differenceCount=computed(()=>stats.value?stats.value.changed+stats.value.leftOnly+stats.value.rightOnly:0)
@@ -28,18 +28,18 @@ async function paint(){
     else{const x=Math.round(width.value*props.settings.imageMix/100);ctx.save();ctx.beginPath();ctx.rect(0,0,x,height.value);ctx.clip();ctx.drawImage(sourceA,0,0);ctx.restore();ctx.save();ctx.beginPath();ctx.rect(x,0,width.value-x,height.value);ctx.clip();ctx.drawImage(sourceB,0,0);ctx.restore()}
   }catch(e){error.value=String(e)}
 }
-function compare(){stats.value=undefined;if(a.value&&b.value){try{stats.value=compareRaster(a.value,b.value,props.settings.imageTolerance)}catch(e){error.value=String(e)}}void paint()}
+async function compare(){const id=++compareGeneration;stats.value=undefined;comparing.value=!!a.value&&!!b.value;try{if(a.value&&b.value){const result=await compareRasterAsync(a.value,b.value,props.settings.imageTolerance,()=>id===compareGeneration);if(id===compareGeneration)stats.value=result}}catch(e){if(id===compareGeneration)error.value=String(e)}finally{if(id===compareGeneration){comparing.value=false;void paint()}}}
 async function load(){
-  const id=++generation;paintGeneration++;error.value='';loading.value=true;stats.value=undefined;a.value=undefined;b.value=undefined;sourceA=undefined;sourceB=undefined
+  const id=++generation;paintGeneration++;compareGeneration++;comparing.value=false;error.value='';loading.value=true;stats.value=undefined;a.value=undefined;b.value=undefined;sourceA=undefined;sourceB=undefined
   const active=()=>id===generation
-  try{const [l,r]=await Promise.all([props.left?decodeRaster(props.left,active):undefined,props.right?decodeRaster(props.right,active):undefined]);if(!active())return;a.value=l;b.value=r;if(l)sourceA=rasterCanvas(l);if(r)sourceB=rasterCanvas(r);compare()}
+  try{const [l,r]=await Promise.all([props.left?decodeRaster(props.left,active):undefined,props.right?decodeRaster(props.right,active):undefined]);if(!active())return;a.value=l;b.value=r;if(l)sourceA=rasterCanvas(l);if(r)sourceB=rasterCanvas(r);void compare()}
   catch(e){if(active())error.value=String(e)}
   finally{if(active()){loading.value=false;void paint()}}
 }
 watch([()=>props.left,()=>props.right],load,{immediate:true})
 watch(()=>props.settings.imageTolerance,compare)
 watch([mode,()=>props.settings.imageMix],()=>void paint())
-onBeforeUnmount(()=>{generation++;paintGeneration++;sourceA=undefined;sourceB=undefined})
+onBeforeUnmount(()=>{generation++;paintGeneration++;compareGeneration++;sourceA=undefined;sourceB=undefined})
 </script>
 <template>
   <section class="asset-module image-workspace">
@@ -57,7 +57,7 @@ onBeforeUnmount(()=>{generation++;paintGeneration++;sourceA=undefined;sourceB=un
       <div class="image-pane"><header>{{ t('RIGHT') }} <span v-if="b">{{ b.width }} × {{ b.height }}</span></header><div class="image-stage"><canvas v-if="b" ref="rightCanvas" :style="zoom==='double'?{width:(b.width*2)+'px'}:{}"/><span v-else class="muted">{{ t('Absent') }}</span></div></div>
     </div>
     <div v-else-if="a&&b" class="image-single" :class="'zoom-'+zoom"><div class="image-stage"><canvas ref="composite" :style="zoom==='double'?{width:(width*2)+'px'}:{}"/></div></div><div v-else class="asset-empty">{{ t('Open two files to compare.') }}</div>
-    <footer class="asset-status"><span v-if="stats" :class="differenceCount?'warning':'positive'">{{ differenceCount?t('Pixel differences')+': '+differenceCount.toLocaleString(language):t('Equal under current rules') }}</span><span v-if="stats">{{ t('Changed') }}: {{ stats.changed.toLocaleString(language) }} · {{ t('Left only') }}: {{ stats.leftOnly.toLocaleString(language) }} · {{ t('Right only') }}: {{ stats.rightOnly.toLocaleString(language) }}</span><span v-if="stats">{{ t('Maximum channel difference') }}: {{ stats.maxDelta }}</span></footer>
+    <footer class="asset-status"><span v-if="comparing">{{ t('Comparing…') }}</span><span v-if="stats" :class="differenceCount?'warning':'positive'">{{ differenceCount?t('Pixel differences')+': '+differenceCount.toLocaleString(language):t('Equal under current rules') }}</span><span v-if="stats">{{ t('Changed') }}: {{ stats.changed.toLocaleString(language) }} · {{ t('Left only') }}: {{ stats.leftOnly.toLocaleString(language) }} · {{ t('Right only') }}: {{ stats.rightOnly.toLocaleString(language) }}</span><span v-if="stats">{{ t('Maximum channel difference') }}: {{ stats.maxDelta }}</span></footer>
   </section>
 </template>
 <style scoped>

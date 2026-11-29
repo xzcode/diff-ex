@@ -1,7 +1,7 @@
 //! Read-only version/remote file snapshots. Never interpret metadata alone as equality.
 use crate::files::{cancelled, decode_snapshot, hash_file, same_metadata, TextDocument};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -47,16 +47,13 @@ pub fn add(index: &mut Index, item: SnapshotItem) -> Result<(), String> {
     Ok(())
 }
 pub fn compare(
-    mut left: Index,
-    mut right: Index,
+    left: Index,
+    right: Index,
     cancel: &AtomicBool,
 ) -> Result<Vec<SnapshotEntry>, String> {
-    let paths: BTreeSet<String> = left.keys().chain(right.keys()).cloned().collect();
-    let mut entries = Vec::with_capacity(paths.len());
-    for path in paths {
+    let mut entries = Vec::with_capacity(left.len().max(right.len()));
+    for (path,l,r) in crate::ordered::pairs(left,right) {
         cancelled(cancel)?;
-        let l = left.remove(&path);
-        let r = right.remove(&path);
         let status = match (&l, &r) {
             (Some(a), _) if a.error.is_some() => "error",
             (_, Some(b)) if b.error.is_some() => "error",

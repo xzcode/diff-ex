@@ -295,17 +295,14 @@ pub fn compare_schema(left: &DbSchema, right: &DbSchema) -> Result<Vec<DbDiffere
         .collect())
 }
 pub fn compare_rows(
-    mut a: Rows,
-    mut b: Rows,
+    a: Rows,
+    b: Rows,
     flag: &AtomicBool,
 ) -> Result<(Vec<DbRowDifference>, u64), String> {
-    let keys: BTreeSet<_> = a.keys().chain(b.keys()).cloned().collect();
     let mut differences = Vec::new();
     let mut equal = 0;
-    for key in keys {
+    for (key,left,right) in crate::ordered::pairs(a,b) {
         cancelled(flag)?;
-        let left = a.remove(&key);
-        let right = b.remove(&key);
         let state = status(left.as_ref(), right.as_ref());
         if state == "same" {
             equal += 1;
