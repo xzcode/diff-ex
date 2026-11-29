@@ -17,6 +17,7 @@ const baseUrl = process.env.UI_BASE_URL || 'http://127.0.0.1:4173'
 const workspaceKey = 'diff-ex.workspace.v1'
 const ownServer = !process.env.UI_BASE_URL
 const errors = []
+const dialogMessages = []
 const serverLog = []
 const checks = []
 let browser
@@ -96,7 +97,10 @@ try {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(baseUrl).origin })
   page = await context.newPage()
   page.on('pageerror', cause => errors.push(cause.message))
-  page.on('dialog', dialog => { void dialog.accept() })
+  page.on('dialog', async dialog => {
+    dialogMessages.push(dialog.message())
+    try { await dialog.accept() } catch (cause) { errors.push('Dialog acceptance failed: '+String(cause)) }
+  })
   await page.goto(baseUrl, { waitUntil: 'networkidle' })
   await page.getByRole('button', { name: 'Open example', exact: true }).waitFor()
   await screenshot('01-overview')
@@ -512,9 +516,14 @@ try {
   const manifestChooser=page.waitForEvent('filechooser')
   await activeView().getByRole('button',{name:'Import manifest',exact:true}).click()
   const chooser=await manifestChooser
-  page.once('dialog',d=>d.accept())
+  const dialogsBeforeImport = dialogMessages.length
   await chooser.setFiles({name:'import.diffexbatch',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({version:1,tasks:[{id:'imported',kind:'git',left:'/tmp/repo',right:'/tmp/repo',leftRevision:'HEAD',rightRevision:'WORKTREE'}]}))})
-  await waitState(w=>w?.sessions.find(s=>s.id===w.activeId)?.batchItems?.[0]?.id==='imported','imported batch')
+  const imported = await waitState(w=>w?.sessions.find(s=>s.id===w.activeId)?.batchItems?.[0]?.id==='imported','imported batch')
+  assert.equal(dialogMessages.length,dialogsBeforeImport+1,'Replacing a batch must request one explicit confirmation.')
+  assert.equal(dialogMessages.at(-1),'Replace the current batch tasks?')
+  const importedTask=imported.sessions.find(s=>s.id===imported.activeId).batchItems[0]
+  assert.equal(importedTask.leftRevision,'HEAD')
+  assert.equal(importedTask.rightRevision,'WORKTREE')
   assert.equal(await activeView().getByRole('button',{name:'Run batch',exact:true}).isDisabled(),true)
   checks.push('Dedicated manifest extension and explicit import preserve Git options without executing tasks.')
 
