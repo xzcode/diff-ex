@@ -1,5 +1,5 @@
 use diff_ex_core::{
-    archives, assets, batch, database, directories, documents, files, git_compare, remote,
+    archives, assets, batch, database, directories, documents, files, git_compare, launch, remote,
     structured, sync, text, workbooks,
 };
 use std::{
@@ -11,13 +11,14 @@ use std::{
         Arc, Mutex,
     },
 };
-use tauri::{Manager, State};
+use tauri::{Emitter, Manager, State};
 
 #[derive(Default)]
 struct AppState {
     jobs: Mutex<HashMap<String, Arc<AtomicBool>>>,
     plans: Mutex<HashMap<String, sync::PreparedSyncPlan>>,
     workspace_lock: Mutex<()>,
+    open_requests: Mutex<Vec<Vec<String>>>,
 }
 impl AppState {
     fn start(&self, id: &str) -> Result<Arc<AtomicBool>, String> {
@@ -454,12 +455,43 @@ async fn save_workspace(app: tauri::AppHandle, data: String) -> Result<(), Strin
     .map_err(|e| e.to_string())?
 }
 
+fn queue_open(app:&tauri::AppHandle,paths:Vec<String>){
+    if paths.is_empty(){return}
+    if let Some(state)=app.try_state::<AppState>(){
+        if let Ok(mut requests)=state.open_requests.lock(){requests.push(paths)}
+        let _=app.emit("diff-ex-open-paths",());
+    }
+}
+#[tauri::command]
+fn take_open_requests(state:State<'_,AppState>)->Result<Vec<Vec<String>>,String>{
+    let mut requests=state.open_requests.lock().map_err(|e|e.to_string())?;
+    Ok(std::mem::take(&mut *requests))
+}
+#[tauri::command]
+async fn classify_open_path(path:String)->Result<launch::OpenTarget,String>{
+    tauri::async_runtime::spawn_blocking(move||launch::classify(&path)).await.map_err(|e|e.to_string())?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let state=AppState::default();
+    #[cfg(any(target_os="windows",target_os="macos",target_os="linux"))]
+    {
+        let cwd=std::env::current_dir().unwrap_or_default();
+        let paths=launch::arguments(&std::env::args().skip(1).collect::<Vec<_>>(),&cwd);
+        if !paths.is_empty(){if let Ok(mut requests)=state.open_requests.lock(){requests.push(paths)}}
+    }
+    let builder=tauri::Builder::default().manage(state);
+    #[cfg(any(target_os="windows",target_os="macos",target_os="linux"))]
+    let builder=builder.plugin(tauri_plugin_single_instance::init(|app,args,cwd|{
+        queue_open(app,launch::arguments(&args.into_iter().skip(1).collect::<Vec<_>>(),std::path::Path::new(&cwd)));
+        if let Some(window)=app.get_webview_window("main"){let _=window.show();let _=window.unminimize();let _=window.set_focus();}
+    }));
+    builder
         .plugin(tauri_plugin_dialog::init())
-        .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![
+            take_open_requests,
+            classify_open_path,
             run_batch_task,
             database_catalog,
             compare_database,
@@ -492,6 +524,15 @@ pub fn run() {
             archive_workspace,
             save_workspace
         ])
-        .run(tauri::generate_context!())
-        .expect("Unable to start Diff EX");
+        .build(tauri::generate_context!())
+        .expect("Unable to start Diff EX")
+        .run(|app,event|{
+            #[cfg(target_os="macos")]
+            if let tauri::RunEvent::Opened{urls,..}=event{
+                let paths=urls.into_iter().filter_map(|url|url.to_file_path().ok()).filter_map(|p|p.to_str().map(str::to_owned)).collect();
+                queue_open(app,paths);
+            }
+            #[cfg(not(target_os="macos"))]
+            let _=(app,event);
+        });
 }
