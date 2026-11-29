@@ -38,3 +38,7 @@ Vite, TypeScript, vue-tsc, Vitest and Playwright are development/build/verificat
 ## Database drivers
 
 - rusqlite 0.43 (MIT), bundled SQLite; mysql 28 (MIT/Apache-2.0); postgres 0.19 and postgres-native-tls (MIT/Apache-2.0); mongodb 3.10 (Apache-2.0), BSON 2.x; native-tls and Tokio runtime. Exact transitive versions are in Cargo.lock.
+
+## Desktop integration
+
+- tauri-plugin-single-instance 2.x (MIT/Apache-2.0): forwards local launch arguments to the existing desktop process. Exact native dependency versions are in Cargo.lock.

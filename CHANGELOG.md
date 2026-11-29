@@ -1,0 +1,13 @@
+# Changelog
+
+## 0.1.0-preview.1 — first public preview
+
+- Offline text/code, recursive folder, JSON/YAML/XML, binary, raster image and CSV/Excel comparisons.
+- Conservative three-way text merge and ZIP/TAR/GZIP/7z comparison.
+- Git revisions and working tree, pinned read-only SSH/SFTP, Word/PDF extraction and optional PDF raster comparison.
+- Read-only SQLite, MySQL/MariaDB, PostgreSQL and MongoDB relation comparison; CLI and batch reports.
+- Five themes, twelve UI languages, local workspace recovery.
+- Type-aware desktop file opens, single-instance request forwarding, `.diffexbatch` import/export and optional OS context menus.
+- Reduced duplicate indexing allocations and cooperative pixel comparison.
+
+Preview limitations: full large-file streaming text/record indexes, complete Word rendering, OCR, database/remote write-back and several advanced merge/sync features remain incomplete. Legacy DOC requires antiword and rendered PDF comparison requires Poppler. Windows installers are unsigned; macOS uses ad-hoc signing, not Apple notarization. Verify SHA-256 before installation and review the relevant OS security prompt. The Linux DEB install/start workflow and platform package checks are recorded in CI; do not infer full installed Windows/macOS UI acceptance from package builds.

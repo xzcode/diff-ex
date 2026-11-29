@@ -73,6 +73,10 @@ diff-ex-cli batch tasks.json --format html --output report.html
 
 数据库记录索引保存在内存；请使用一致性快照或暂停写入，尤其是 MongoDB 和非事务表。PostgreSQL 使用带类型的服务端文本值，MongoDB 保留 BSON 类型和嵌套顺序。当前比较范围是所选表/集合，非全库迁移分析。报告可能含敏感记录和路径，应妥善保管。CLI 暂不运行数据库或 SFTP 凭据任务。
 
+## 安装及系统集成
+
+首个公开版本为 0.1.0 预览版。查看 [Releases](https://github.com/xzcode/diff-ex/releases)、[更新记录](CHANGELOG.md) 和[系统集成说明](docs/SYSTEM_INTEGRATION.md)。文件拖放与系统打开自动识别类型；`diff-ex --compare -- left.txt right.txt` 打开比较文件对；`.diffexbatch` 可导入任务但不会自动执行。Windows/Linux 可选右键菜单，macOS Finder 快速操作脚本独立提供。发布流程包含独立 CLI 和 SHA-256 校验文件。Windows 安装包未签名，macOS ad-hoc 签名未公证。
+
 ## 界面截图
 
 以下为外观更新之前 v0.1.0 开发基线的生产版浏览器预览实图。新版主题截图由更新后的 UI 验证工作流生成。桌面版使用相同界面，并提供原生文件操作与 Rust 引擎。

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/vnd.xzcode.diffex.batch+json">
+    <comment>Diff EX comparison task manifest</comment>
+    <glob pattern="*.diffexbatch"/>
+    <sub-class-of type="application/json"/>
+  </mime-type>
+</mime-info>

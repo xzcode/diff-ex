@@ -499,11 +499,24 @@ try {
   await activeView().getByRole('button',{name:'Export manifest',exact:true}).click()
   const manifestFile=await manifestDownload
   const manifest=JSON.parse(await readFile(await manifestFile.path(),'utf8'))
+  assert.equal(manifestFile.suggestedFilename(),'diff-ex-batch.diffexbatch')
   assert.equal(manifest.version,1)
   assert.equal(manifest.tasks[0].left,'/tmp/a.txt')
   assert.equal(manifest.tasks[0].right,'/tmp/b.txt')
   await screenshot('16-batch-preview')
   checks.push('Database profiles, transient passwords, native-only boundary and reusable batch manifest export.')
+
+
+  // Import a real batch manifest through the file input. No task runs merely
+  // because the manifest is opened.
+  const manifestChooser=page.waitForEvent('filechooser')
+  await activeView().getByRole('button',{name:'Import manifest',exact:true}).click()
+  const chooser=await manifestChooser
+  page.once('dialog',d=>d.accept())
+  await chooser.setFiles({name:'import.diffexbatch',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({version:1,tasks:[{id:'imported',kind:'git',left:'/tmp/repo',right:'/tmp/repo',leftRevision:'HEAD',rightRevision:'WORKTREE'}]}))})
+  await waitState(w=>w?.sessions.find(s=>s.id===w.activeId)?.batchItems?.[0]?.id==='imported','imported batch')
+  assert.equal(await activeView().getByRole('button',{name:'Run batch',exact:true}).isDisabled(),true)
+  checks.push('Dedicated manifest extension and explicit import preserve Git options without executing tasks.')
 
   assert.deepEqual(errors, [], 'No uncaught browser errors are permitted.')
   await writeFile(resolve(artifacts, 'report.json'), JSON.stringify({ ok: true, checks, errors }, null, 2))

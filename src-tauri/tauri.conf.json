@@ -62,6 +62,15 @@
       }
     ],
     "homepage": "https://github.com/xzcode/diff-ex",
-    "license": "Apache-2.0"
+    "license": "Apache-2.0",
+    "linux": {
+      "deb": {
+        "files": {
+          "/usr/share/mime/packages/com.xzcode.diffex.batch.xml": "../integrations/linux/diffexbatch.xml"
+        },
+        "postInstallScript": "../integrations/linux/deb-postinstall.sh",
+        "postRemoveScript": "../integrations/linux/deb-postremove.sh"
+      }
+    }
   }
 }
