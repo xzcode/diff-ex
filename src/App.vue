@@ -2,6 +2,8 @@
 import { languageOptions, resolveLocale, translate } from './lib/i18n'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
+import { classifyOpenPath, groupOpenTargets, openNativeGroup, takeOpenRequests, type OpenTarget } from './lib/native-open'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { ArrowLeftRight, ArrowRight, Bookmark, Braces, Check, ChevronRight, Code2, FileDiff, FileDigit, ImageIcon, Table2, GitMerge, Archive, GitBranch, Server, FileText, Database, ListChecks, FolderOpen, Github, Home, Keyboard, Laptop, LockKeyhole, PanelLeftClose, Plus, Search, Settings2, ShieldCheck, X } from 'lucide-vue-next'
@@ -237,6 +239,32 @@ async function openFolderFile(entry: DirectoryEntry, leftRoot: string, rightRoot
   } catch (e) { notify(String(e), true) }
   finally { busy.value = false }
 }
+// A native queue also handles second-instance launches while the current
+// workspace is restoring, saving, or showing a modal. No tab is overwritten.
+let nativePending=false,nativeDraining=false
+const localOpenRequests:string[][]=[]
+function requestOpenDrain(){nativePending=true;void drainOpenRequests()}
+async function drainOpenRequests(){
+  if(!isDesktop||!nativePending||nativeDraining||!loaded.value||restoringFailed.value||closing.value||busy.value||activeSyncJobs.value||settingsOpen.value||nameDialog.value)return
+  nativeDraining=true;nativePending=false
+  try{
+    const groups=[...localOpenRequests.splice(0),...await takeOpenRequests()]
+    if(!groups.length)return
+    busy.value=true
+    try{
+      for(const paths of groups){
+        const targets:OpenTarget[]=[]
+        for(const path of paths){try{targets.push(await classifyOpenPath(path))}catch(e){notify(String(e),true)}}
+        for(const group of groupOpenTargets(targets)){
+          try{const session=await openNativeGroup(group);sessions.value.push(session);activeId.value=session.id}
+          catch(e){notify(String(e),true)}
+        }
+      }
+    }finally{busy.value=false}
+  }catch(e){notify(String(e),true)}
+  finally{nativeDraining=false;if(nativePending)void drainOpenRequests()}
+}
+watch([loaded,restoringFailed,closing,busy,activeSyncJobs,settingsOpen,nameDialog],()=>{if(nativePending)void drainOpenRequests()})
 async function droppedFiles(files: File[]) {
   dragging.value = false
   if (!files.length || isDesktop || !loaded.value || restoringFailed.value || closing.value || document.querySelector('[aria-modal="true"]')) return
@@ -319,21 +347,16 @@ onMounted(async () => {
         await getCurrentWindow().destroy()
       } finally { closing.value = false }
     }))
+    unlisten.push(await listen('diff-ex-open-paths',requestOpenDrain))
+    requestOpenDrain()
     unlisten.push(await getCurrentWebview().onDragDropEvent(async event => {
       if (!loaded.value || restoringFailed.value || closing.value || activeSyncJobs.value || busy.value || document.querySelector('[aria-modal="true"]')) { dragging.value = false; return }
       if (event.payload.type === 'over' || event.payload.type === 'enter') dragging.value = true
       if (event.payload.type === 'leave') dragging.value = false
       if (event.payload.type !== 'drop') return
       dragging.value = false
-      try {
-        const paths = event.payload.paths
-        for (let i = 0; i < paths.length; i += 2) {
-          const s = newSession('text')
-          s.left = await readText(paths[i]); s.savedLeft = s.left.content; s.savedLeftMetadata = metadataSignature(s.left)
-          if (paths[i + 1]) { s.right = await readText(paths[i + 1]); s.savedRight = s.right.content; s.savedRightMetadata = metadataSignature(s.right) }
-          sessions.value.push(s); activeId.value = s.id
-        }
-      } catch (e) { notify(String(e), true) }
+      localOpenRequests.push(event.payload.paths)
+      requestOpenDrain()
     }))
   }
 })

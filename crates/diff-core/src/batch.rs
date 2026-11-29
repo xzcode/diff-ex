@@ -216,6 +216,24 @@ pub fn run_task(task: &BatchTask, flag: &AtomicBool) -> TaskResult {
     }
     result
 }
+/// Resolve relative sources against the manifest directory for both the
+/// desktop and CLI. Loading a manifest never runs any task.
+pub fn read_manifest(path:&str)->Result<BatchManifest,String>{
+    let path=std::fs::canonicalize(path).map_err(err)?;
+    let parent=path.parent().ok_or("Manifest has no parent directory.")?;
+    let text=std::fs::read_to_string(&path).map_err(err)?;
+    let mut manifest:BatchManifest=serde_json::from_str(&text).map_err(err)?;
+    if manifest.version!=1{return Err("Unsupported batch manifest version.".into())}
+    for task in &mut manifest.tasks{
+        for source in [&mut task.left,&mut task.right]{
+            if source.is_empty(){continue}
+            if source.contains('\0')||source.contains("://"){return Err("Batch sources must be local paths.".into())}
+            let p=std::path::Path::new(source);
+            if !p.is_absolute(){*source=parent.join(p).to_str().ok_or("Non-Unicode batch source path.")?.to_owned();}
+        }
+    }
+    Ok(manifest)
+}
 pub fn run_manifest(manifest: &BatchManifest, flag: &AtomicBool) -> Result<BatchReport, String> {
     if manifest.version != 1 {
         return Err("Unsupported batch manifest version.".into());

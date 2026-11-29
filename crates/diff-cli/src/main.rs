@@ -57,7 +57,7 @@ fn run() -> Result<i32, String> {
         }
         "batch" => {
             let path = args.next().ok_or("Missing manifest path")?;
-            serde_json::from_slice(&std::fs::read(path).map_err(error)?).map_err(error)?
+            batch::read_manifest(&path)?
         }
         _ => return Err(format!("Unknown command: {command}")),
     };

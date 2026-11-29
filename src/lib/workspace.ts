@@ -1,5 +1,6 @@
 import { isLocale } from './i18n'
-import type { AssetRef, AssetSettings, DbProfile, DbSource, DbOptions, DbEngine, BatchItem, MergeDraft, GitSelection, RemoteSelection, SshProfile, CompareKind, CompareSession, Preferences, Side, TextDocument } from '../contracts'
+import { validBatchItem } from './batch-manifest'
+import type { AssetRef, AssetSettings, DbProfile, DbSource, DbOptions, DbEngine, MergeDraft, GitSelection, RemoteSelection, SshProfile, CompareKind, CompareSession, Preferences, Side, TextDocument } from '../contracts'
 
 export interface SavedSession { id: string; name: string; savedAt: string; session: CompareSession }
 export interface Workspace { version: 1; sessions: CompareSession[]; activeId: string; preferences: Preferences; savedSessions: SavedSession[] }
@@ -38,10 +39,6 @@ function validDbSource(v:unknown):v is DbSource{
 function validDbOptions(v:unknown):v is DbOptions{
   if(!v||typeof v!=='object')return false
   const o=v as DbOptions;return ['schema','data','both'].includes(o.mode)&&[o.keys,o.ignoreColumns].every(a=>Array.isArray(a)&&a.every(x=>typeof x==='string'))
-}
-function validBatchItem(v:unknown):v is BatchItem{
-  if(!v||typeof v!=='object')return false
-  const x=v as BatchItem;return typeof x.id==='string'&&['text','structured','binary','folder','archive','document'].includes(x.kind)&&typeof x.left==='string'&&typeof x.right==='string'&&(x.format===undefined||['json','yaml','xml'].includes(x.format))
 }
 export const defaultAssetSettings = (): AssetSettings => ({
   binaryOffset: 0, binaryPageSize: 512, imageMode: 'side', imageTolerance: 0, imageMix: 50,

@@ -463,6 +463,10 @@ fn queue_open(app:&tauri::AppHandle,paths:Vec<String>){
     }
 }
 #[tauri::command]
+async fn load_batch_manifest(path:String)->Result<batch::BatchManifest,String>{
+    tauri::async_runtime::spawn_blocking(move||batch::read_manifest(&path)).await.map_err(|e|e.to_string())?
+}
+#[tauri::command]
 fn take_open_requests(state:State<'_,AppState>)->Result<Vec<Vec<String>>,String>{
     let mut requests=state.open_requests.lock().map_err(|e|e.to_string())?;
     Ok(std::mem::take(&mut *requests))
@@ -490,6 +494,7 @@ pub fn run() {
     builder
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
+            load_batch_manifest,
             take_open_requests,
             classify_open_path,
             run_batch_task,

@@ -175,7 +175,7 @@ export type DbRow=Record<string,DbValue>
 export interface DbDifference {kind:string;name:string;status:'same'|'different'|'leftOnly'|'rightOnly';left:string|null;right:string|null}
 export interface DbRowDifference {key:string;status:'different'|'leftOnly'|'rightOnly';columns:string[];left:DbRow|null;right:DbRow|null}
 export interface DbResult {schema:DbDifference[];rows:DbRowDifference[];leftRows:number;rightRows:number;equalRows:number;keys:string[];dataCompared:boolean}
-export interface BatchItem {id:string;kind:'text'|'structured'|'binary'|'folder'|'archive'|'document';left:string;right:string;format?:'json'|'yaml'|'xml'}
+export interface BatchItem {id:string;kind:'text'|'structured'|'binary'|'folder'|'archive'|'document'|'git';left:string;right:string;format?:'json'|'yaml'|'xml';leftRevision?:string;rightRevision?:string;encoding?:string;textOptions?:Partial<TextOptions>;structuredOptions?:Partial<StructuredOptions>;directoryOptions?:Partial<DirectoryOptions>}
 export interface CompareSession {
   dbSources?: Record<Side,DbSource>
   dbOptions?:DbOptions
