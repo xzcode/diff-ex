@@ -52,7 +52,7 @@ pub fn compare(
     cancel: &AtomicBool,
 ) -> Result<Vec<SnapshotEntry>, String> {
     let mut entries = Vec::with_capacity(left.len().max(right.len()));
-    for (path,l,r) in crate::ordered::pairs(left,right) {
+    for (path, l, r) in crate::ordered::pairs(left, right) {
         cancelled(cancel)?;
         let status = match (&l, &r) {
             (Some(a), _) if a.error.is_some() => "error",

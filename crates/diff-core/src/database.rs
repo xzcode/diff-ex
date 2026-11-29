@@ -301,7 +301,7 @@ pub fn compare_rows(
 ) -> Result<(Vec<DbRowDifference>, u64), String> {
     let mut differences = Vec::new();
     let mut equal = 0;
-    for (key,left,right) in crate::ordered::pairs(a,b) {
+    for (key, left, right) in crate::ordered::pairs(a, b) {
         cancelled(flag)?;
         let state = status(left.as_ref(), right.as_ref());
         if state == "same" {

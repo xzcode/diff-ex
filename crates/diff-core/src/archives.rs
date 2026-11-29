@@ -298,7 +298,7 @@ pub fn compare_archives(
     let (a, left_format) = load(left, flag)?;
     let (b, right_format) = load(right, flag)?;
     let mut entries = Vec::with_capacity(a.items.len().max(b.items.len()));
-    for (path,l,r) in crate::ordered::pairs(a.items,b.items) {
+    for (path, l, r) in crate::ordered::pairs(a.items, b.items) {
         cancelled(flag)?;
         let status = match (&l, &r) {
             (Some(x), Some(y)) if x.error.is_some() || y.error.is_some() => "error",

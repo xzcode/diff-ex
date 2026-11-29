@@ -341,7 +341,7 @@ pub fn compare_directories(
     let mut left_policy = IgnorePolicy::new(&left, options)?;
     let mut right_policy = IgnorePolicy::new(&right, options)?;
     let mut entries = BTreeMap::new();
-    for (key,l,r) in crate::ordered::pairs(left_items,right_items) {
+    for (key, l, r) in crate::ordered::pairs(left_items, right_items) {
         cancelled(cancel)?;
         let li = l.as_ref().and_then(|v| v.info.clone());
         let ri = r.as_ref().and_then(|v| v.info.clone());
@@ -352,7 +352,7 @@ pub fn compare_directories(
         if left_policy.ignored(&key, is_dir)? || right_policy.ignored(&key, is_dir)? {
             continue;
         }
-        let error = l.and_then(|v| v.error).or_else(||r.and_then(|v| v.error));
+        let error = l.and_then(|v| v.error).or_else(|| r.and_then(|v| v.error));
         let status = if error.is_some() {
             EntryStatus::Error
         } else {
