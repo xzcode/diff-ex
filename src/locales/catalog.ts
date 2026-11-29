@@ -472,7 +472,9 @@ export const english = [
   "Remove task",
   "Add comparisons to this batch.",
   "Batch results",
-  "Partial report"
+  "Partial report",
+  "Import manifest",
+  "Replace the current batch tasks?"
 ] as const
 export const simplified = [
   "文本对比",
@@ -947,5 +949,7 @@ export const simplified = [
   "移除任务",
   "添加对比任务到当前批次。",
   "批量结果",
-  "部分报告"
+  "部分报告",
+  "导入任务清单",
+  "替换当前批量任务？"
 ] as const

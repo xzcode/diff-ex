@@ -61,7 +61,7 @@ Git/SFTP/document extraction require the desktop app. Detached text copies opene
 ## Databases and automation
 
 - Database comparison: SQLite, MySQL/MariaDB, PostgreSQL and MongoDB. Compare selected tables or collections on two sources of the same engine, column definitions, primary keys, indexes, supported constraint metadata and keyed records. Automatically use matching primary keys (MongoDB: `_id`) or enter composite unique non-null keys. Ignore selected fields, inspect changed records and export JSON or HTML reports. No database writes or generated migration SQL. Connections are reusable; passwords are transient. TLS certificate verification is enabled by default for network engines.
-- Batch workspace: add multiple text, structured, binary, folder, archive and document comparisons; run sequentially, cancel between/within supported operations, inspect results and export a versioned task manifest or consolidated report.
+- Batch workspace: add multiple text, structured, binary, folder, archive, document and Git comparisons; run sequentially, cancel between/within supported operations, inspect results and export a versioned task manifest or consolidated report.
 - Standalone CLI: run local comparisons without the desktop UI. JSON/HTML reports, non-overwriting output, exit codes 0 (equal), 1 (different), 2 (error/incomplete). A Git comparison is also available. Build with `cargo build --locked --release -p diff-ex-cli`.
 
 Examples:
