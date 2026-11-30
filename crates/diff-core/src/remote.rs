@@ -494,7 +494,7 @@ pub mod copy {
         let relative=&plan.preview.relative;
         if plan.source.kind=="local"{
             let path=local_path(&plan.source.path,relative,false)?;
-            if path.to_str()!=Some(&plan.preview.source){return Err("Source path changed.".into())}
+            if path.to_str()!=Some(plan.preview.source.as_str()){return Err("Source path changed.".into())}
             let before=fs::symlink_metadata(&path).map_err(|e|e.to_string())?;
             let mut input=fs::File::open(&path).map_err(|e|e.to_string())?;
             if !same_metadata(&before,&input.metadata().map_err(|e|e.to_string())?){return Err("Source replaced.".into())}
@@ -520,7 +520,7 @@ pub mod copy {
         staged.as_file_mut().seek(SeekFrom::Start(0)).map_err(|e|e.to_string())?;
         if plan.target.kind=="local"{
             let path=local_path(&plan.target.path,&plan.preview.relative,true)?;
-            if path.to_str()!=Some(&plan.preview.destination){return Err("Destination path changed.".into())}
+            if path.to_str()!=Some(plan.preview.destination.as_str()){return Err("Destination path changed.".into())}
             absent_local(&path)?;
             let mut output=NamedTempFile::new_in(path.parent().ok_or("Invalid parent.")?).map_err(|e|e.to_string())?;
             let (size,hash)=transfer(staged.as_file_mut(),output.as_file_mut(),flag)?;
@@ -537,7 +537,7 @@ pub mod copy {
             let parent=path.rsplit_once('/').ok_or("Invalid parent.")?.0;
             let temp=format!("{parent}/.diff-ex-{}.part",uuid::Uuid::new_v4());
             let mut output=sftp.open_mode(Path::new(&temp),OpenFlags::WRITE|OpenFlags::CREATE|OpenFlags::EXCLUSIVE,0o600,OpenType::File).map_err(|e|e.to_string())?;
-            let result=(||{
+            let result:Result<(),String>=(||{
                 let (size,hash)=transfer(staged.as_file_mut(),&mut output,flag)?;
                 check_bytes(&plan,size,&hash)?;
                 output.close().map_err(|e|e.to_string())?;
@@ -667,6 +667,31 @@ mod tests {
             None
         )
         .is_ok());
+        // Real two-way missing-file synchronization via the isolated sshd.
+        let flag=AtomicBool::new(false);
+        let local_dir=tempfile::tempdir_in(root.parent().unwrap()).unwrap();
+        fs::write(local_dir.path().join("upload.bin"),[0,1,255,42]).unwrap();
+        let digest=hash_file(&local_dir.path().join("upload.bin"),&flag).unwrap();
+        let plan=copy::prepare(local(local_dir.path()),request(),"upload.bin",&digest,&flag).unwrap();
+        copy::execute(plan,None,None,&flag).unwrap();
+        assert_eq!(fs::read(root.join("upload.bin")).unwrap(),[0,1,255,42]);
+        assert!(copy::prepare(local(local_dir.path()),request(),"upload.bin",&digest,&flag).is_err());
+        let hash=hash_file(&root.join("other.txt"),&flag).unwrap();
+        let plan=copy::prepare(request(),local(local_dir.path()),"other.txt",&hash,&flag).unwrap();
+        copy::execute(plan,None,None,&flag).unwrap();
+        assert_eq!(fs::read(local_dir.path().join("other.txt")).unwrap(),fs::read(root.join("other.txt")).unwrap());
+        fs::write(local_dir.path().join("stale.bin"),b"old").unwrap();
+        let hash=hash_file(&local_dir.path().join("stale.bin"),&flag).unwrap();
+        let plan=copy::prepare(local(local_dir.path()),request(),"stale.bin",&hash,&flag).unwrap();
+        fs::write(local_dir.path().join("stale.bin"),b"new").unwrap();
+        assert!(copy::execute(plan,None,None,&flag).is_err());
+        assert!(!root.join("stale.bin").exists());
+        fs::write(local_dir.path().join("race.bin"),b"original").unwrap();
+        let hash=hash_file(&local_dir.path().join("race.bin"),&flag).unwrap();
+        let plan=copy::prepare(local(local_dir.path()),request(),"race.bin",&hash,&flag).unwrap();
+        fs::write(root.join("race.bin"),b"keep").unwrap();
+        assert!(copy::execute(plan,None,None,&flag).is_err());
+        assert_eq!(fs::read(root.join("race.bin")).unwrap(),b"keep");
         let mut bad = request();
         bad.source.profile.fingerprint = "SHA256:invalid".into();
         assert!(load(&bad, &AtomicBool::new(false)).is_err());

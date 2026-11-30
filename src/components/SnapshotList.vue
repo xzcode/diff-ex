@@ -4,8 +4,8 @@ import {ChevronLeft,ChevronRight,File,Folder,Link,Search} from 'lucide-vue-next'
 import type {EntryStatus,Language,SnapshotEntry} from '../contracts'
 import {displaySize} from '../lib/asset-io'
 import {translate} from '../lib/i18n'
-const props=defineProps<{entries:SnapshotEntry[];language:Language;busy:boolean}>()
-const emit=defineEmits<{'open-entry':[entry:SnapshotEntry,encoding:string|null]}>()
+const props=defineProps<{entries:SnapshotEntry[];language:Language;busy:boolean;allowCopy?:boolean}>()
+const emit=defineEmits<{'open-entry':[entry:SnapshotEntry,encoding:string|null];'copy-entry':[entry:SnapshotEntry]}>()
 const t=(key:string)=>translate(props.language,key)
 const statuses=['same','different','leftOnly','rightOnly','conflict','error'] as const
 const label=(status:EntryStatus)=>t(({same:'Identical',different:'Changed',leftOnly:'Left only',rightOnly:'Right only',conflict:'Type conflict',error:'Read error'})[status])
@@ -17,6 +17,7 @@ const pages=computed(()=>Math.max(1,Math.ceil(filtered.value.length/PAGE)))
 const visible=computed(()=>filtered.value.slice(page.value*PAGE,(page.value+1)*PAGE))
 watch([()=>props.entries,filter,search],()=>{page.value=0;selected.value=undefined})
 const readable=(entry:SnapshotEntry|undefined)=>!!entry&&entry.status!=='error'&&entry.status!=='conflict'&&[entry.left,entry.right].every(item=>!item||(item.kind==='file'&&!!item.fingerprint))
+const copyable=computed(()=>!!selected.value&&(selected.value.status==='leftOnly'||selected.value.status==='rightOnly')&&readable(selected.value))
 const icon=(entry:SnapshotEntry)=>{const kind=(entry.left||entry.right)?.kind;return kind==='directory'?Folder:kind==='link'?Link:File}
 function open(entry:SnapshotEntry){if(!props.busy&&readable(entry))emit('open-entry',entry,encoding.value==='auto'?null:encoding.value)}
 </script>
@@ -25,7 +26,7 @@ function open(entry:SnapshotEntry){if(!props.busy&&readable(entry))emit('open-en
     <div class="panel-toolbar asset-tools">
       <label>{{ t('Filter status') }} <select v-model="filter"><option value="all">{{ t('All files') }}</option><option value="changed">{{ t('All differences') }}</option><option v-for="s in statuses" :key="s" :value="s">{{ label(s) }} ({{ counts[s] }})</option></select></label>
       <label><Search :size="14"/><input v-model="search" :placeholder="t('Filter by file path…')"/></label>
-      <span class="spacer"/><label>{{ t('Open encoding') }} <select v-model="encoding"><option value="auto">{{ t('Auto') }}</option><option v-for="enc in ['UTF-8','UTF-16LE','UTF-16BE','GBK','GB18030']" :key="enc">{{ enc }}</option></select></label><button class="btn primary" :disabled="busy||!readable(selected)" @click="selected&&open(selected)">{{ t('Open text comparison') }}</button>
+      <span class="spacer"/><label>{{ t('Open encoding') }} <select v-model="encoding"><option value="auto">{{ t('Auto') }}</option><option v-for="enc in ['UTF-8','UTF-16LE','UTF-16BE','GBK','GB18030']" :key="enc">{{ enc }}</option></select></label><button class="btn primary" :disabled="busy||!readable(selected)" @click="selected&&open(selected)">{{ t('Open text comparison') }}</button><button v-if="allowCopy" class="btn" :disabled="busy||!copyable" @click="selected&&emit('copy-entry',selected)">{{ t('Preview missing-file copy') }}</button>
     </div>
     <div class="snapshot-counts"><span v-for="s in statuses" :key="s" :class="'snapshot-'+s">{{ label(s) }}: <b>{{ counts[s] }}</b></span></div>
     <div class="snapshot-scroll selectable">

@@ -2,7 +2,7 @@
 import {computed,onBeforeUnmount,ref,shallowRef,watch} from 'vue'
 import {invoke} from '@tauri-apps/api/core'
 import {Database,FolderOpen,RefreshCw,Square,Search,Trash2,Download,ChevronLeft,ChevronRight} from 'lucide-vue-next'
-import type {CompareSession,DbEngine,DbProfile,DbSource,DbOptions,DbDiskSummary,DbDiskResponse,DbDiskPage,DbDiskRow,DbDifference,DbRowDifference,Side,Language} from '../contracts'
+import type {CompareSession,DbEngine,DbProfile,DbSource,DbOptions,SqliteCopyPreview,DbDiskSummary,DbDiskResponse,DbDiskPage,DbDiskRow,DbDifference,DbRowDifference,Side,Language} from '../contracts'
 import {browsePath} from '../lib/version-io'
 import {cancelJob,confirmAction,isDesktop,chooseSavePath,activeSyncJobs} from '../lib/bridge'
 import {clone,defaultDbProfile} from '../lib/workspace'
@@ -36,8 +36,31 @@ const statusFilter=ref('all')
 const PAGE=100
 let epoch=0,pageEpoch=0,jobId='',alive=true
 const exportJob=ref('')
+const copyPlan=shallowRef<SqliteCopyPreview>(),copyDirection=ref('leftToRight'),copyBusy=ref(false),copyJob=ref('')
+const copyEligible=computed(()=>isDesktop&&src('left').profile.engine==='sqlite'&&src('right').profile.engine==='sqlite'&&opts.value.mode==='both'&&!opts.value.keys.length&&!opts.value.ignoreColumns.length&&!!result.value?.differences&&result.value.schema.every(d=>d.status==='same'))
+function discardCopy(){const id=copyPlan.value?.planId;copyPlan.value=undefined;if(id)void invoke('discard_sqlite_copy',{planId:id}).catch(()=>{})}
+watch(copyDirection,discardCopy)
+async function previewCopy(){
+  if(!copyEligible.value||copyBusy.value||reporting.value||!resultId.value)return
+  discardCopy();copyBusy.value=true;copyJob.value=crypto.randomUUID();error.value='';notice.value='';const id=resultId.value
+  try{const next=await invoke<SqliteCopyPreview>('preview_sqlite_copy',{resultId:id,direction:copyDirection.value,jobId:copyJob.value});if(!alive||id!==resultId.value){void invoke('discard_sqlite_copy',{planId:next.planId}).catch(()=>{});return}copyPlan.value=next}
+  catch(e){if(alive&&id===resultId.value)error.value=String(e)}finally{copyJob.value='';copyBusy.value=false}
+}
+async function applyCopy(){
+  const plan=copyPlan.value;if(!plan||copyBusy.value||reporting.value)return
+  copyBusy.value=true;activeSyncJobs.value++;error.value='';notice.value=''
+  try{
+    const destination=await chooseSavePath('synchronized.sqlite')
+    if(!destination||!alive||copyPlan.value!==plan)return
+    if(!await confirmAction(t('Create a synchronized database copy? Both original databases remain unchanged.'),t('Create synchronized copy'))||!alive||copyPlan.value!==plan)return
+    copyJob.value=crypto.randomUUID()
+    await invoke('execute_sqlite_copy',{planId:plan.planId,destination,jobId:copyJob.value})
+    if(alive)notice.value=t('Saved {0}',destination)
+  }catch(e){if(alive)error.value=String(e)}finally{discardCopy();copyJob.value='';copyBusy.value=false;activeSyncJobs.value--}
+}
 const resultId=ref(''),pageResult=shallowRef<DbDiskPage>({total:0,rows:[]}),pageBusy=ref(false)
 function discardResult(){
+  discardCopy();if(copyJob.value)void cancelJob(copyJob.value).catch(()=>{})
   const id=resultId.value
   resultId.value='';clearDetail();pageEpoch++;pageResult.value={total:0,rows:[]};pageBusy.value=false
   if(id)void invoke('discard_database_result',{resultId:id}).catch(()=>{})
@@ -87,7 +110,7 @@ async function catalog(side:Side){
 function stop(){epoch++;if(jobId)void cancelJob(jobId).catch(()=>{});jobId='';busy.value=false;discardResult();result.value=undefined}
 watch(()=>JSON.stringify([props.session.dbSources,props.session.dbOptions]),()=>{stop();result.value=undefined;selected.value=undefined;error.value='';notice.value=''})
 async function compare(){
-  if(!ready.value||busy.value||reporting.value)return
+  if(!ready.value||busy.value||reporting.value||copyBusy.value)return
   const snapshot=JSON.stringify([props.session.dbSources,opts.value])
   if(!await authorizePlaintext(sides)||snapshot!==JSON.stringify([props.session.dbSources,opts.value])||!alive)return
   discardResult();const id=++epoch;jobId=crypto.randomUUID();busy.value=true;result.value=undefined;error.value='';notice.value=''
@@ -110,7 +133,7 @@ const counts=computed(()=>({schema:result.value?.schema.filter(v=>v.status!=='sa
 function arrayValue(event:Event){return (event.target as HTMLTextAreaElement).value.split('\n').map(v=>v.trim()).filter(Boolean)}
 async function saveReport(format:'json'|'html'){
   const id=resultId.value
-  if(!id||!result.value||reporting.value)return
+  if(!id||!result.value||reporting.value||copyBusy.value)return
   reporting.value=true;activeSyncJobs.value++;error.value=''
   try{
     const path=await chooseSavePath('database-comparison.'+format)
@@ -125,7 +148,7 @@ onBeforeUnmount(()=>{alive=false;stop();if(exportJob.value)void cancelJob(export
 <template>
 <section class="asset-module database-workspace">
   <div class="version-sources db-sources">
-    <div v-for="side in sides" :key="side" class="version-source" :inert="reporting">
+    <div v-for="side in sides" :key="side" class="version-source" :inert="reporting||copyBusy">
       <header><Database :size="16"/><strong>{{ t(side==='left'?'LEFT':'RIGHT') }}</strong><span class="spacer"/><select :data-db-engine="side" :value="src(side).profile.engine" @change="engine(side,($event.target as HTMLSelectElement).value as DbEngine)"><option v-for="e in engines" :key="e" :value="e">{{ labels[e] }}</option></select></header>
       <label>{{ t('Saved connections') }}<select :value="profiles.some(p=>p.name===src(side).profile.name)?src(side).profile.name:''" @change="useProfile(side,($event.target as HTMLSelectElement).value)"><option value="">{{ t('Choose connection') }}</option><option v-for="p in profiles" :key="p.name" :value="p.name">{{ p.name }} · {{ labels[p.engine] }}</option></select></label>
       <label>{{ t('Connection name') }}<span class="field-pair"><input :data-db-name="side" :value="src(side).profile.name" @input="profile(side,{name:($event.target as HTMLInputElement).value})"/><button class="btn" @click="saveProfile(side)">{{ t('Save connection') }}</button><button class="btn-icon" :disabled="!profiles.some(p=>p.name===src(side).profile.name)" :title="t('Remove connection')" @click="removeProfile(side)"><Trash2 :size="14"/></button></span></label>
@@ -142,18 +165,28 @@ onBeforeUnmount(()=>{alive=false;stop();if(exportJob.value)void cancelJob(export
       <datalist :id="'db-tables-'+session.id+'-'+side"><option v-for="name in catalogs[side]" :key="name" :value="name"/></datalist>
     </div>
   </div>
-  <div class="panel-toolbar asset-tools db-options" :inert="reporting">
+  <div class="panel-toolbar asset-tools db-options" :inert="reporting||copyBusy">
     <label>{{ t('Comparison mode') }} <select :value="opts.mode" @change="emit('update-options',{mode:($event.target as HTMLSelectElement).value as DbOptions['mode']})"><option value="both">{{ t('Schema and data') }}</option><option value="schema">{{ t('Schema only') }}</option><option value="data">{{ t('Data only') }}</option></select></label>
     <label v-if="opts.mode!=='schema'">{{ t('Key columns (one per line)') }}<textarea rows="2" :placeholder="t('Automatic primary key')" :value="opts.keys.join('\n')" @change="emit('update-options',{keys:arrayValue($event)})"/></label>
     <label v-if="opts.mode!=='schema'">{{ t('Ignored columns (one per line)') }}<textarea rows="2" :value="opts.ignoreColumns.join('\n')" @change="emit('update-options',{ignoreColumns:arrayValue($event)})"/></label>
     <button class="btn primary" :disabled="!ready||busy" @click="compare"><RefreshCw :size="15"/>{{ t('Compare databases') }}</button><button v-if="busy" class="btn danger" @click="stop"><Square :size="14"/>{{ t('Cancel') }}</button>
   </div>
-  <div class="notice">{{ t('Read-only comparison. Keys must be unique and non-null. Passwords are not saved. Compare consistent snapshots or pause writes.') }}</div>
+  <div class="notice">{{ t('Read-only comparison. SQLite can create a synchronized copy when schemas match; no original database is modified.') }}</div>
   <div class="notice">{{ t('Record differences are indexed on local disk and loaded by page. Temporary data is removed when the comparison closes normally.') }}</div>
   <div v-if="!isDesktop" class="notice">{{ t('Database comparison requires the desktop app.') }}</div>
   <div v-if="error" class="error-banner" role="alert">{{ error }}</div><div v-if="notice" class="notice">{{ notice }}</div>
   <div v-if="busy" class="asset-empty">{{ t('Comparing…') }}</div>
   <template v-else-if="result">
+    <div class="panel-toolbar asset-tools" v-if="copyEligible">
+      <label>{{ t('Synchronization direction') }} <select v-model="copyDirection" :disabled="copyBusy"><option value="leftToRight">L → R</option><option value="rightToLeft">R → L</option></select></label>
+      <button class="btn" :disabled="copyBusy||reporting" @click="previewCopy">{{ t('Preview database copy') }}</button><button v-if="copyBusy&&copyJob" class="btn danger" @click="cancelJob(copyJob).catch(()=>{})">{{ t('Cancel') }}</button>
+    </div>
+    <div v-if="copyPlan" class="notice selectable" style="max-height:150px;overflow:auto">
+      <strong>{{ t('Preview database copy') }} · {{ copyPlan.preview.relation }}</strong>
+      <div>{{ t('Source') }}: {{ copyPlan.preview.source }}</div><div>{{ t('Destination') }}: {{ copyPlan.preview.target }} · {{ t('New database copy') }}</div>
+      <div>{{ t('Insert rows') }}: {{ copyPlan.preview.inserts }} · {{ t('Update rows') }}: {{ copyPlan.preview.updates }} · {{ t('Retain target-only rows') }}: {{ copyPlan.preview.retained }}</div>
+      <button class="btn primary" :disabled="copyBusy" @click="applyCopy">{{ t('Create synchronized copy') }}</button><button class="btn" :disabled="copyBusy" @click="discardCopy">{{ t('Cancel') }}</button>
+    </div>
     <div class="panel-toolbar asset-tools"><button class="btn" :class="{active:tab==='schema'}" @click="tab='schema'">{{ t('Schema differences') }} ({{ counts.schema }})</button><button class="btn" :disabled="!result.dataCompared" :class="{active:tab==='data'}" @click="tab='data'">{{ t('Record differences') }} ({{ counts.data }})</button><span v-if="result.dataCompared">{{ result.leftRows }} / {{ result.rightRows }} · {{ t('Identical') }} {{ result.equalRows }}</span><span class="spacer"/><button class="btn" :disabled="reporting" @click="saveReport('json')"><Download :size="14"/>JSON</button><button class="btn" :disabled="reporting" @click="saveReport('html')">HTML</button><button v-if="reporting&&exportJob" class="btn danger" @click="cancelJob(exportJob).catch(()=>{})">{{ t('Cancel') }}</button></div>
     <div class="panel-toolbar asset-tools"><label><Search :size="14"/><input v-model="search" :placeholder="t('Search')"/></label><select v-model="statusFilter"><option value="all">{{ t('All differences') }}</option><option v-for="v in (tab==='schema'?['different','leftOnly','rightOnly','same']:['different','leftOnly','rightOnly'])" :key="v" :value="v">{{ status(v) }}</option></select><label v-if="tab==='schema'" class="inline-check"><input type="checkbox" v-model="showEqual"/>{{ t('Show identical') }}</label></div>
     <div class="db-list selectable"><div class="db-row db-heading"><span>{{ t('Name') }} / {{ t('Key column') }}</span><span>{{ t('STATUS') }}</span><span>{{ t('Changed fields') }}</span></div><div v-if="tab==='data'&&pageBusy" class="asset-empty">{{ t('Comparing…') }}</div><div v-for="r in (tab==='data'&&pageBusy?[]:visible)" :key="'seq'in r?r.seq:r.kind+':'+r.name" class="db-row" :class="{selected:'seq'in r?selectedSeq===r.seq:selected===r}" tabindex="0" @click="chooseRow(r)" @keydown.enter="chooseRow(r)"><code>{{ 'seq'in r?r.key:r.kind+' · '+r.name }}</code><span :class="'db-'+r.status">{{ status(r.status) }}</span><span>{{ 'seq'in r?r.columns.join(', ')+(r.truncated?' …':''):'—' }}</span></div><div v-if="!visible.length&&!pageBusy" class="asset-empty">{{ t('No changes match this filter.') }}</div></div>
