@@ -130,6 +130,43 @@ async fn execute_remote_copy(state:State<'_,AppState>,plan_id:String,source_secr
     state.finish(&job_id);response
 }
 
+
+fn build_version()->&'static str{
+    option_env!("DIFF_EX_RELEASE_TAG").unwrap_or(env!("CARGO_PKG_VERSION"))
+}
+#[tauri::command]
+fn current_build_version()->String{build_version().into()}
+#[tauri::command]
+async fn check_release(include_preview:bool)->Result<diff_ex_core::releases::UpdateInfo,String>{
+    // Explicit user action only: fixed HTTPS endpoint, no credentials,
+    // workspace contents, identifiers or telemetry; never install binaries.
+    let client=reqwest::Client::builder().https_only(true).redirect(reqwest::redirect::Policy::none()).timeout(std::time::Duration::from_secs(20)).user_agent("Diff-EX-release-check").build().map_err(|e|e.to_string())?;
+    let response=client.get("https://api.github.com/repos/xzcode/diff-ex/releases?per_page=30").header("Accept","application/vnd.github+json").send().await.map_err(|e|e.to_string())?.error_for_status().map_err(|e|e.to_string())?;
+    // Bound only this untrusted metadata response, not comparison files.
+    let mut response=response;
+    let mut bytes=Vec::new();
+    while let Some(chunk)=response.chunk().await.map_err(|e|e.to_string())?{
+        if bytes.len().saturating_add(chunk.len())>8*1024*1024{return Err("Release metadata response too large.".into())}
+        bytes.extend_from_slice(&chunk);
+    }
+    let body=std::str::from_utf8(&bytes).map_err(|e|e.to_string())?;
+    diff_ex_core::releases::select(body,build_version(),include_preview)
+}
+#[tauri::command]
+fn open_release_page()->Result<(),String>{
+    const URL:&str="https://github.com/xzcode/diff-ex/releases";
+    #[cfg(target_os="windows")]
+    let result=std::process::Command::new("explorer.exe").arg(URL).spawn();
+    #[cfg(target_os="macos")]
+    let result=std::process::Command::new("/usr/bin/open").arg(URL).spawn();
+    #[cfg(target_os="linux")]
+    let result=std::process::Command::new("xdg-open").arg(URL).spawn();
+    #[cfg(not(any(target_os="windows",target_os="macos",target_os="linux")))]
+    return Err("Open the GitHub release page manually.".into());
+    #[cfg(any(target_os="windows",target_os="macos",target_os="linux"))]
+    result.map(|_|()).map_err(|e|e.to_string())
+}
+
 #[tauri::command]
 async fn compare_database_disk(
     state: State<'_, AppState>,
@@ -854,6 +891,9 @@ pub fn run() {
             preview_remote_copy,
             discard_remote_copy,
             execute_remote_copy,
+            current_build_version,
+            check_release,
+            open_release_page,
             compare_database_disk,
             database_disk_page,
             database_disk_detail,
