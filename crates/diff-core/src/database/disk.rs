@@ -14,7 +14,10 @@ pub struct DiskSummary{
 }
 #[derive(Debug,Serialize)]
 #[serde(rename_all="camelCase")]
-pub struct DiskPage{pub total:u64,pub rows:Vec<DbRowDifference>}
+pub struct DiskPage{pub total:u64,pub rows:Vec<DiskRowSummary>}
+#[derive(Debug,Serialize)]
+#[serde(rename_all="camelCase")]
+pub struct DiskRowSummary{pub seq:u64,pub key:String,pub status:String,pub columns:Vec<String>,pub truncated:bool}
 
 pub struct DiskResult{dir:TempDir,pub summary:DiskSummary,left:DbProfile,right:DbProfile,left_relation:String,right_relation:String,options:DbOptions}
 fn open(dir:&TempDir)->Result<Connection,String>{
@@ -46,11 +49,16 @@ fn ingest(conn:&mut Connection,reader:&mut dyn DbReader,relation:&str,schema:&Db
 fn next_record(cursor:&mut rusqlite::Rows<'_>)->Result<Option<(String,String)>,String>{
     cursor.next().map_err(err)?.map(|r|Ok((r.get(0).map_err(err)?,r.get(1).map_err(err)?))).transpose()
 }
+fn preview(s:&str,max:usize)->(String,bool){
+    if s.len()<=max{return (s.to_owned(),false)}
+    let mut n=max;while !s.is_char_boundary(n){n-=1}
+    (format!("{}…",&s[..n]),true)
+}
 pub fn compare_disk(left:DbRequest,right:DbRequest,options:DbOptions,flag:&AtomicBool)->Result<DiskResult,String>{
     let Prepared{mut a,mut b,sa,sb,schema,keys}=prepare(&left,&right,&options,flag)?;
     let dir=tempfile::Builder::new().prefix("diff-ex-db-").tempdir().map_err(err)?;
     let mut conn=open(&dir)?;
-    conn.execute_batch("CREATE TABLE records(side INTEGER NOT NULL,key TEXT NOT NULL,payload TEXT NOT NULL,PRIMARY KEY(side,key)) WITHOUT ROWID; CREATE TABLE differences(seq INTEGER PRIMARY KEY,status TEXT NOT NULL,search TEXT NOT NULL,payload TEXT NOT NULL);").map_err(err)?;
+    conn.execute_batch("CREATE TABLE records(side INTEGER NOT NULL,key TEXT NOT NULL,payload TEXT NOT NULL,PRIMARY KEY(side,key)) WITHOUT ROWID; CREATE TABLE differences(seq INTEGER PRIMARY KEY,status TEXT NOT NULL,search TEXT NOT NULL,key_preview TEXT NOT NULL,columns_preview TEXT NOT NULL,truncated INTEGER NOT NULL,payload TEXT NOT NULL);").map_err(err)?;
     let mut summary=DiskSummary{schema,left_rows:0,right_rows:0,equal_rows:0,differences:0,keys,data_compared:options.mode!="schema"};
     if summary.data_compared{
         summary.left_rows=ingest(&mut conn,&mut *a,&left.relation,&sa,0,&summary.keys,&options.ignore_columns,flag)?;
@@ -66,7 +74,7 @@ pub fn compare_disk(left:DbRequest,right:DbRequest,options:DbOptions,flag:&Atomi
             let mut right_cursor=right_stmt.query([]).map_err(err)?;
             let mut a=next_record(&mut left_cursor)?;
             let mut b=next_record(&mut right_cursor)?;
-            let mut insert=tx.prepare_cached("INSERT INTO differences(status,search,payload) VALUES(?1,?2,?3)").map_err(err)?;
+            let mut insert=tx.prepare_cached("INSERT INTO differences(status,search,key_preview,columns_preview,truncated,payload) VALUES(?1,?2,?3,?4,?5,?6)").map_err(err)?;
             loop{
                 cancelled(flag)?;
                 let order=match (&a,&b){
@@ -85,7 +93,12 @@ pub fn compare_disk(left:DbRequest,right:DbRequest,options:DbOptions,flag:&Atomi
                 let right=r.map(|v|serde_json::from_str::<Row>(&v).map_err(err)).transpose()?;
                 if let Some(diff)=row_difference(key,left,right){
                     let search=format!("{} {}",diff.key,diff.columns.join(" ")).to_lowercase();
-                    insert.execute(params![diff.status,search,serde_json::to_string(&diff).map_err(err)?]).map_err(err)?;
+                    let display=serde_json::from_str::<Vec<DbValue>>(&diff.key).map_err(err)?.into_iter().map(|v|v.value).collect::<Vec<_>>().join(" | ");
+                    let (key_preview,key_cut)=preview(&display,2048);
+                    let mut columns_preview=Vec::new();
+                    let mut truncated=key_cut||diff.columns.len()>64;
+                    for name in diff.columns.iter().take(64){let (v,cut)=preview(name,256);truncated|=cut;columns_preview.push(v);}
+                    insert.execute(params![diff.status,search,key_preview,serde_json::to_string(&columns_preview).map_err(err)?,truncated,serde_json::to_string(&diff).map_err(err)?]).map_err(err)?;
                     summary.differences+=1;
                 }
             }
@@ -108,11 +121,19 @@ impl DiskResult{
             conn.query_row("SELECT count(*) FROM differences WHERE (?1='all' OR status=?1) AND instr(search,?2)>0",params![status,q],|row|row.get(0)).map_err(err)?
         };
         let direct=status=="all"&&q.is_empty();
-        let mut stmt=conn.prepare(if direct{"SELECT payload FROM differences WHERE seq>?4 AND ?1='all' AND ?2='' ORDER BY seq LIMIT ?3"}else{"SELECT payload FROM differences WHERE (?1='all' OR status=?1) AND instr(search,?2)>0 ORDER BY seq LIMIT ?3 OFFSET ?4"}).map_err(err)?;
+        let mut stmt=conn.prepare(if direct{"SELECT seq,key_preview,status,columns_preview,truncated FROM differences WHERE seq>?4 AND ?1='all' AND ?2='' ORDER BY seq LIMIT ?3"}else{"SELECT seq,key_preview,status,columns_preview,truncated FROM differences WHERE (?1='all' OR status=?1) AND instr(search,?2)>0 ORDER BY seq LIMIT ?3 OFFSET ?4"}).map_err(err)?;
         let mut raw=stmt.query(params![status,q,limit,offset]).map_err(err)?;
         let mut rows=Vec::new();
-        while let Some(row)=raw.next().map_err(err)?{let payload:String=row.get(0).map_err(err)?;rows.push(serde_json::from_str(&payload).map_err(err)?)}
+        while let Some(row)=raw.next().map_err(err)?{
+            let columns:String=row.get(3).map_err(err)?;
+            rows.push(DiskRowSummary{seq:row.get(0).map_err(err)?,key:row.get(1).map_err(err)?,status:row.get(2).map_err(err)?,columns:serde_json::from_str(&columns).map_err(err)?,truncated:row.get(4).map_err(err)?});
+        }
         Ok(DiskPage{total,rows})
+    }
+    pub fn detail(&self,seq:u64)->Result<DbRowDifference,String>{
+        let conn=open(&self.dir)?;
+        let payload:String=conn.query_row("SELECT payload FROM differences WHERE seq=?1",[seq],|row|row.get(0)).map_err(err)?;
+        serde_json::from_str(&payload).map_err(err)
     }
     pub fn export(&self,path:&str,format:&str,flag:&AtomicBool)->Result<(),String>{
         if !["json","html"].contains(&format){return Err("Unsupported report format.".into())}
@@ -175,7 +196,8 @@ mod tests{
         assert_eq!(disk.summary.differences,mem.rows.len() as u64);
         assert_eq!(disk.summary.equal_rows,mem.equal_rows);
         let page=disk.page(100,73,"all","").unwrap();
-        assert_eq!(serde_json::to_value(&page.rows).unwrap(),serde_json::to_value(&mem.rows[100..173]).unwrap());
+        let details=page.rows.iter().map(|r|disk.detail(r.seq).unwrap()).collect::<Vec<_>>();
+        assert_eq!(serde_json::to_value(&details).unwrap(),serde_json::to_value(&mem.rows[100..173]).unwrap());
         assert_eq!(disk.page(0,100,"leftOnly","").unwrap().total,2000);
         let output=dir.path().join("report.json");
         disk.export(output.to_str().unwrap(),"json",&flag).unwrap();

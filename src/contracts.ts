@@ -182,7 +182,8 @@ export interface DbRowDifference {key:string;status:'different'|'leftOnly'|'righ
 export interface DbResult {schema:DbDifference[];rows:DbRowDifference[];leftRows:number;rightRows:number;equalRows:number;keys:string[];dataCompared:boolean}
 export interface DbDiskSummary {schema:DbDifference[];leftRows:number;rightRows:number;equalRows:number;differences:number;keys:string[];dataCompared:boolean}
 export interface DbDiskResponse {resultId:string;summary:DbDiskSummary}
-export interface DbDiskPage {total:number;rows:DbRowDifference[]}
+export interface DbDiskRow {seq:number;key:string;status:'different'|'leftOnly'|'rightOnly';columns:string[];truncated:boolean}
+export interface DbDiskPage {total:number;rows:DbDiskRow[]}
 export interface LargeLine {offset:number;bytes:number;preview:string;truncated:boolean;ending:'lf'|'crlf'|'none'}
 export interface LargeLinePair {line:number;status:'same'|'different'|'leftOnly'|'rightOnly';left:LargeLine|null;right:LargeLine|null}
 export interface LargeTextSummary {leftLines:number;rightLines:number;equalLines:number;changed:number;leftOnly:number;rightOnly:number;leftBytes:number;rightBytes:number;leftFingerprint:string;rightFingerprint:string}

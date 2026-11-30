@@ -68,6 +68,11 @@ async fn database_disk_page(state:State<'_,AppState>,result_id:String,offset:u64
     tauri::async_runtime::spawn_blocking(move||result.page(offset,limit,&status,&query)).await.map_err(|e|e.to_string())?
 }
 #[tauri::command]
+async fn database_disk_detail(state:State<'_,AppState>,result_id:String,seq:u64)->Result<database::DbRowDifference,String>{
+    let result=state.disk_results.lock().map_err(|e|e.to_string())?.get(&result_id).cloned().ok_or("Database comparison expired. Compare again.")?;
+    tauri::async_runtime::spawn_blocking(move||result.detail(seq)).await.map_err(|e|e.to_string())?
+}
+#[tauri::command]
 fn discard_database_result(state:State<'_,AppState>,result_id:String)->Result<(),String>{
     state.disk_results.lock().map_err(|e|e.to_string())?.remove(&result_id);Ok(())
 }
@@ -633,6 +638,7 @@ pub fn run() {
             classify_open_path,
             compare_database_disk,
             database_disk_page,
+            database_disk_detail,
             discard_database_result,
             export_database_disk,
             compare_large_text,

@@ -2,7 +2,7 @@
 import {computed,onBeforeUnmount,ref,shallowRef,watch} from 'vue'
 import {invoke} from '@tauri-apps/api/core'
 import {Database,FolderOpen,RefreshCw,Square,Search,Trash2,Download,ChevronLeft,ChevronRight} from 'lucide-vue-next'
-import type {CompareSession,DbEngine,DbProfile,DbSource,DbOptions,DbDiskSummary,DbDiskResponse,DbDiskPage,DbDifference,DbRowDifference,Side,Language} from '../contracts'
+import type {CompareSession,DbEngine,DbProfile,DbSource,DbOptions,DbDiskSummary,DbDiskResponse,DbDiskPage,DbDiskRow,DbDifference,DbRowDifference,Side,Language} from '../contracts'
 import {browsePath} from '../lib/version-io'
 import {cancelJob,confirmAction,isDesktop,chooseSavePath,activeSyncJobs} from '../lib/bridge'
 import {clone,defaultDbProfile} from '../lib/workspace'
@@ -19,20 +19,32 @@ const catalogs=ref<Record<Side,string[]>>({left:[],right:[]})
 const loading=ref<Record<Side,boolean>>({left:false,right:false})
 const busy=ref(false),error=ref(''),result=shallowRef<DbDiskSummary>(),reporting=ref(false),notice=ref('')
 const tab=ref<'schema'|'data'>('schema'),search=ref(''),showEqual=ref(false),page=ref(0)
-const selected=ref<DbDifference|DbRowDifference>()
+const selected=shallowRef<DbDifference|DbRowDifference>()
+const selectedSeq=ref<number>(),detailBusy=ref(false)
+let detailEpoch=0
+function clearDetail(){detailEpoch++;selected.value=undefined;selectedSeq.value=undefined;detailBusy.value=false}
+async function chooseRow(row:DbDifference|DbDiskRow){
+  clearDetail()
+  if(!('seq'in row)){selected.value=row;return}
+  const id=resultId.value,request=++detailEpoch
+  selectedSeq.value=row.seq;detailBusy.value=true
+  try{const next=await invoke<DbRowDifference>('database_disk_detail',{resultId:id,seq:row.seq});if(alive&&request===detailEpoch&&id===resultId.value)selected.value=next}
+  catch(e){if(alive&&request===detailEpoch)error.value=String(e)}
+  finally{if(request===detailEpoch)detailBusy.value=false}
+}
 const statusFilter=ref('all')
 const PAGE=100
 let epoch=0,pageEpoch=0,jobId='',exportJob='',alive=true
 const resultId=ref(''),pageResult=shallowRef<DbDiskPage>({total:0,rows:[]}),pageBusy=ref(false)
 function discardResult(){
   const id=resultId.value
-  resultId.value='';pageEpoch++;pageResult.value={total:0,rows:[]};pageBusy.value=false
+  resultId.value='';clearDetail();pageEpoch++;pageResult.value={total:0,rows:[]};pageBusy.value=false
   if(id)void invoke('discard_database_result',{resultId:id}).catch(()=>{})
 }
 async function loadPage(){
   const id=resultId.value,requestId=++pageEpoch
   if(!id||tab.value!=='data'||!result.value?.dataCompared){pageResult.value={total:0,rows:[]};pageBusy.value=false;return}
-  pageBusy.value=true;selected.value=undefined
+  pageBusy.value=true;clearDetail()
   try{
     const next=await invoke<DbDiskPage>('database_disk_page',{resultId:id,offset:page.value*PAGE,limit:PAGE,status:statusFilter.value,query:search.value})
     if(alive&&requestId===pageEpoch&&id===resultId.value){pageResult.value=next}
@@ -88,11 +100,10 @@ async function compare(){
 const status=(s:string)=>t(({same:'Identical',different:'Changed',leftOnly:'Left only',rightOnly:'Right only'})[s]||s)
 const filtered=computed(()=>{const q=search.value.toLowerCase();return (result.value?.schema||[]).filter(r=>(showEqual.value||r.status!=='same')&&(statusFilter.value==='all'||r.status===statusFilter.value)&&(!q||(r.name+' '+r.kind).toLowerCase().includes(q)))})
 const total=computed(()=>tab.value==='schema'?filtered.value.length:pageResult.value.total)
-const pages=computed(()=>Math.max(1,Math.ceil(total.value/PAGE))),visible=computed<(DbDifference|DbRowDifference)[]>(()=>tab.value==='schema'?filtered.value.slice(page.value*PAGE,(page.value+1)*PAGE):pageResult.value.rows)
+const pages=computed(()=>Math.max(1,Math.ceil(total.value/PAGE))),visible=computed<(DbDifference|DbDiskRow)[]>(()=>tab.value==='schema'?filtered.value.slice(page.value*PAGE,(page.value+1)*PAGE):pageResult.value.rows)
 watch(tab,()=>{statusFilter.value='all'})
-watch([tab,search,showEqual,result,statusFilter],()=>{page.value=0;selected.value=undefined})
+watch([tab,search,showEqual,result,statusFilter],()=>{page.value=0;clearDetail()})
 watch([tab,search,statusFilter,resultId,page],()=>{void loadPage()},{flush:'post'})
-const keyText=(key:string)=>{try{return (JSON.parse(key) as {value:string}[]).map(v=>v.value).join(' | ')}catch{return key}}
 const detail=(row:DbDifference|DbRowDifference,side:Side)=>{const v=row[side];return v===null?'—':typeof v==='string'?v:JSON.stringify(v,null,2)}
 const counts=computed(()=>({schema:result.value?.schema.filter(v=>v.status!=='same').length||0,data:result.value?.differences||0}))
 function arrayValue(event:Event){return (event.target as HTMLTextAreaElement).value.split('\n').map(v=>v.trim()).filter(Boolean)}
@@ -144,9 +155,9 @@ onBeforeUnmount(()=>{alive=false;stop();if(exportJob)void cancelJob(exportJob).c
   <template v-else-if="result">
     <div class="panel-toolbar asset-tools"><button class="btn" :class="{active:tab==='schema'}" @click="tab='schema'">{{ t('Schema differences') }} ({{ counts.schema }})</button><button class="btn" :disabled="!result.dataCompared" :class="{active:tab==='data'}" @click="tab='data'">{{ t('Record differences') }} ({{ counts.data }})</button><span v-if="result.dataCompared">{{ result.leftRows }} / {{ result.rightRows }} · {{ t('Identical') }} {{ result.equalRows }}</span><span class="spacer"/><button class="btn" :disabled="reporting" @click="saveReport('json')"><Download :size="14"/>JSON</button><button class="btn" :disabled="reporting" @click="saveReport('html')">HTML</button><button v-if="reporting&&exportJob" class="btn danger" @click="cancelJob(exportJob).catch(()=>{})">{{ t('Cancel') }}</button></div>
     <div class="panel-toolbar asset-tools"><label><Search :size="14"/><input v-model="search" :placeholder="t('Search')"/></label><select v-model="statusFilter"><option value="all">{{ t('All differences') }}</option><option v-for="v in (tab==='schema'?['different','leftOnly','rightOnly','same']:['different','leftOnly','rightOnly'])" :key="v" :value="v">{{ status(v) }}</option></select><label v-if="tab==='schema'" class="inline-check"><input type="checkbox" v-model="showEqual"/>{{ t('Show identical') }}</label></div>
-    <div class="db-list selectable"><div class="db-row db-heading"><span>{{ t('Name') }} / {{ t('Key column') }}</span><span>{{ t('STATUS') }}</span><span>{{ t('Changed fields') }}</span></div><div v-if="tab==='data'&&pageBusy" class="asset-empty">{{ t('Comparing…') }}</div><div v-for="r in (tab==='data'&&pageBusy?[]:visible)" :key="'key'in r?r.key:r.kind+':'+r.name" class="db-row" :class="{selected:selected===r}" tabindex="0" @click="selected=r" @keydown.enter="selected=r"><code>{{ 'key'in r?keyText(r.key):r.kind+' · '+r.name }}</code><span :class="'db-'+r.status">{{ status(r.status) }}</span><span>{{ 'key'in r?r.columns.join(', '):'—' }}</span></div><div v-if="!visible.length&&!pageBusy" class="asset-empty">{{ t('No changes match this filter.') }}</div></div>
+    <div class="db-list selectable"><div class="db-row db-heading"><span>{{ t('Name') }} / {{ t('Key column') }}</span><span>{{ t('STATUS') }}</span><span>{{ t('Changed fields') }}</span></div><div v-if="tab==='data'&&pageBusy" class="asset-empty">{{ t('Comparing…') }}</div><div v-for="r in (tab==='data'&&pageBusy?[]:visible)" :key="'seq'in r?r.seq:r.kind+':'+r.name" class="db-row" :class="{selected:'seq'in r?selectedSeq===r.seq:selected===r}" tabindex="0" @click="chooseRow(r)" @keydown.enter="chooseRow(r)"><code>{{ 'seq'in r?r.key:r.kind+' · '+r.name }}</code><span :class="'db-'+r.status">{{ status(r.status) }}</span><span>{{ 'seq'in r?r.columns.join(', ')+(r.truncated?' …':''):'—' }}</span></div><div v-if="!visible.length&&!pageBusy" class="asset-empty">{{ t('No changes match this filter.') }}</div></div>
     <footer class="asset-status"><span>{{ total }} {{ t('Rows') }}</span><button class="btn-icon" :disabled="page===0||pageBusy" @click="page--"><ChevronLeft :size="16"/></button><span>{{ page+1 }} / {{ pages }}</span><button class="btn-icon" :disabled="page+1>=pages||pageBusy" @click="page++"><ChevronRight :size="16"/></button></footer>
-    <div v-if="selected" class="db-detail selectable"><div v-for="side in sides" :key="side"><strong>{{ t(side==='left'?'LEFT':'RIGHT') }}</strong><pre>{{ detail(selected,side) }}</pre></div></div>
+    <div v-if="detailBusy" class="notice">{{ t('Comparing…') }}</div><div v-if="selected" class="db-detail selectable"><div v-for="side in sides" :key="side"><strong>{{ t(side==='left'?'LEFT':'RIGHT') }}</strong><pre>{{ detail(selected,side) }}</pre></div></div>
   </template>
   <div v-else class="asset-empty"><Database :size="30"/>{{ t('Choose two sources to compare.') }}</div>
 </section>

@@ -449,6 +449,13 @@ mod live_tests {
             .schema
             .iter()
             .any(|row| row.kind == "index" && row.name == "by_note" && row.status == "leftOnly"));
+        let external=disk::compare_disk(left.clone(),right.clone(),DbOptions::default(),&AtomicBool::new(false)).unwrap();
+        assert_eq!(external.summary.equal_rows,result.equal_rows);
+        assert_eq!(external.summary.differences,result.rows.len() as u64);
+        let page=external.page(0,100,"all","").unwrap();
+        let rows=page.rows.iter().map(|r|external.detail(r.seq).unwrap()).collect::<Vec<_>>();
+        assert_eq!(serde_json::to_value(&rows).unwrap(),serde_json::to_value(&result.rows).unwrap());
+        assert_eq!(external.page(0,100,"leftOnly","").unwrap().total,1);
         let mut opts = DbOptions::default();
         opts.ignore_columns = vec!["note".into()];
         let result = compare(left, right, opts, &AtomicBool::new(false)).unwrap();
