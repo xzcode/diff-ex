@@ -43,6 +43,9 @@ fn ingest(conn:&mut Connection,reader:&mut dyn DbReader,relation:&str,schema:&Db
     tx.commit().map_err(err)?;
     Ok(count)
 }
+fn next_record(cursor:&mut rusqlite::Rows<'_>)->Result<Option<(String,String)>,String>{
+    cursor.next().map_err(err)?.map(|r|Ok((r.get(0).map_err(err)?,r.get(1).map_err(err)?))).transpose()
+}
 pub fn compare_disk(left:DbRequest,right:DbRequest,options:DbOptions,flag:&AtomicBool)->Result<DiskResult,String>{
     let Prepared{mut a,mut b,sa,sb,schema,keys}=prepare(&left,&right,&options,flag)?;
     let dir=tempfile::Builder::new().prefix("diff-ex-db-").tempdir().map_err(err)?;
@@ -57,14 +60,26 @@ pub fn compare_disk(left:DbRequest,right:DbRequest,options:DbOptions,flag:&Atomi
         // equality needs no deserialization. Key order is SQLite BINARY.
         let tx=conn.transaction().map_err(err)?;
         {
-            let mut query=tx.prepare("SELECT l.key,l.payload,r.payload FROM records l LEFT JOIN records r ON r.side=1 AND r.key=l.key WHERE l.side=0 UNION ALL SELECT r.key,NULL,r.payload FROM records r LEFT JOIN records l ON l.side=0 AND l.key=r.key WHERE r.side=1 AND l.key IS NULL ORDER BY 1").map_err(err)?;
-            let mut rows=query.query([]).map_err(err)?;
+            let mut left_stmt=tx.prepare("SELECT key,payload FROM records WHERE side=0 ORDER BY key").map_err(err)?;
+            let mut right_stmt=tx.prepare("SELECT key,payload FROM records WHERE side=1 ORDER BY key").map_err(err)?;
+            let mut left_cursor=left_stmt.query([]).map_err(err)?;
+            let mut right_cursor=right_stmt.query([]).map_err(err)?;
+            let mut a=next_record(&mut left_cursor)?;
+            let mut b=next_record(&mut right_cursor)?;
             let mut insert=tx.prepare_cached("INSERT INTO differences(status,search,payload) VALUES(?1,?2,?3)").map_err(err)?;
-            while let Some(row)=rows.next().map_err(err)?{
+            loop{
                 cancelled(flag)?;
-                let key:String=row.get(0).map_err(err)?;
-                let l:Option<String>=row.get(1).map_err(err)?;
-                let r:Option<String>=row.get(2).map_err(err)?;
+                let order=match (&a,&b){
+                    (Some(l),Some(r))=>l.0.cmp(&r.0),
+                    (Some(_),None)=>std::cmp::Ordering::Less,
+                    (None,Some(_))=>std::cmp::Ordering::Greater,
+                    (None,None)=>break,
+                };
+                let (key,l,r)=match order{
+                    std::cmp::Ordering::Less=>{let(k,v)=a.take().unwrap();a=next_record(&mut left_cursor)?;(k,Some(v),None)},
+                    std::cmp::Ordering::Greater=>{let(k,v)=b.take().unwrap();b=next_record(&mut right_cursor)?;(k,None,Some(v))},
+                    std::cmp::Ordering::Equal=>{let(k,v)=a.take().unwrap();let(_,w)=b.take().unwrap();a=next_record(&mut left_cursor)?;b=next_record(&mut right_cursor)?;(k,Some(v),Some(w))},
+                };
                 if l==r{summary.equal_rows+=1;continue}
                 let left=l.map(|v|serde_json::from_str::<Row>(&v).map_err(err)).transpose()?;
                 let right=r.map(|v|serde_json::from_str::<Row>(&v).map_err(err)).transpose()?;
@@ -92,7 +107,8 @@ impl DiskResult{
         let total=if status=="all"&&q.is_empty(){self.summary.differences}else{
             conn.query_row("SELECT count(*) FROM differences WHERE (?1='all' OR status=?1) AND instr(search,?2)>0",params![status,q],|row|row.get(0)).map_err(err)?
         };
-        let mut stmt=conn.prepare("SELECT payload FROM differences WHERE (?1='all' OR status=?1) AND instr(search,?2)>0 ORDER BY seq LIMIT ?3 OFFSET ?4").map_err(err)?;
+        let direct=status=="all"&&q.is_empty();
+        let mut stmt=conn.prepare(if direct{"SELECT payload FROM differences WHERE seq>?4 AND ?1='all' AND ?2='' ORDER BY seq LIMIT ?3"}else{"SELECT payload FROM differences WHERE (?1='all' OR status=?1) AND instr(search,?2)>0 ORDER BY seq LIMIT ?3 OFFSET ?4"}).map_err(err)?;
         let mut raw=stmt.query(params![status,q,limit,offset]).map_err(err)?;
         let mut rows=Vec::new();
         while let Some(row)=raw.next().map_err(err)?{let payload:String=row.get(0).map_err(err)?;rows.push(serde_json::from_str(&payload).map_err(err)?)}

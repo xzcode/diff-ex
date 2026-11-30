@@ -155,7 +155,7 @@ impl ResultIndex{
         if limit==0||limit>1000||!["all","changed","same","different","leftOnly","rightOnly"].contains(&filter){return Err("Invalid line page request.".into())}
         let total=match filter{"all"=>self.summary.left_lines.max(self.summary.right_lines),"changed"=>self.summary.changed+self.summary.left_only+self.summary.right_only,"same"=>self.summary.equal_lines,"different"=>self.summary.changed,"leftOnly"=>self.summary.left_only,"rightOnly"=>self.summary.right_only,_=>unreachable!()};
         let conn=connection(&self.dir)?;
-        let mut stmt=conn.prepare("SELECT payload FROM results WHERE (?1='all' OR (?1='changed' AND status!='same') OR status=?1) ORDER BY number LIMIT ?2 OFFSET ?3").map_err(err)?;
+        let mut stmt=conn.prepare(if filter=="all"{"SELECT payload FROM results WHERE number>?3 AND ?1='all' ORDER BY number LIMIT ?2"}else{"SELECT payload FROM results WHERE (?1='changed' AND status!='same') OR status=?1 ORDER BY number LIMIT ?2 OFFSET ?3"}).map_err(err)?;
         let mut rows=stmt.query(params![filter,limit,offset]).map_err(err)?;
         let mut result=Vec::new();while let Some(row)=rows.next().map_err(err)?{let data:String=row.get(0).map_err(err)?;result.push(serde_json::from_str(&data).map_err(err)?)}
         Ok(Page{total,rows:result})
