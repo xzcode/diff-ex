@@ -58,7 +58,7 @@ Three-way merge is line-based and uses a conservative overlap policy. Directory 
 - SFTP compares local/remote files or directories with content hashes using libssh2. Supports named reusable profiles, password/private-key/agent authentication, mandatory independently verified SHA256 host-key pin, cancellation during scans and detached text inspection. Secrets are transient and never stored in profiles/workspace settings. Links and special entries are not followed. No remote writes or shell commands.
 - DOCX/DOCM reads paragraphs, table cell text, header/footer/notes and package/property structural signatures. PDF reads page text and page geometry/content signatures using lopdf. Extraction warnings are displayed rather than silently classifying unavailable content as equal. Legacy DOC text needs optional local `antiword`; rendered PDF page side-by-side and heatmaps need optional local Poppler `pdftoppm` on PATH. These tools are not included in the installers. Word layout comparison is structural, not a full rendered Word layout engine.
 
-Git/SFTP/document extraction require the desktop app. Detached text copies opened explicitly can be retained by local workspace autosave. Native SSH authentication availability depends on server and agent/key compatibility. These are read-only comparison baselines; Git index-only mode, Git rename alignment, remote writes/sync, Word page rendering, OCR and encrypted document support remain future work.
+Git/SFTP/document extraction require the desktop app. Detached text copies opened explicitly can be retained by local workspace autosave. Native SSH authentication availability depends on server and agent/key compatibility. These are read-only comparison baselines; Git index-only mode, Git rename alignment, Word page rendering, OCR and encrypted document support remain future work.
 
 ## Databases and automation
 
@@ -185,7 +185,7 @@ The tests target merge coordinates/line endings, exact JSON numbers, duplicate k
 
 There are no arbitrary limits on tabs, saved sessions, file counts or file sizes. Text editing and exact text comparison still load content into memory; directory hashing streams file bytes. Large-text positional paging and disk-backed database results are implemented in M14 development. Exact edit-distance text alignment, large-file editing, and a fully interruptible ordinary text-diff engine remain future work. Synchronization is atomic per file, not a transaction over an entire directory tree. See the format document for preserved metadata and recovery behavior.
 
-Remaining scope includes variable-length binary edits, native workbook write-back/formatting, YAML/XML node write-back, directory three-way merge, disk-backed exact text alignment and large spreadsheet processing, remote/database synchronization, and signed updates. See the roadmap for details.
+Remaining scope includes variable-length binary edits, native workbook write-back/formatting, YAML/XML node write-back, directory three-way merge, disk-backed exact text alignment and large spreadsheet processing, and signed updates. See the roadmap for details.
 
 ## License
 
