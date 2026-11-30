@@ -36,6 +36,11 @@ fn connection(dir:&TempDir)->Result<Connection,String>{
     conn.execute_batch("PRAGMA cache_size=-4096; PRAGMA temp_store=FILE; PRAGMA journal_mode=DELETE; PRAGMA synchronous=NORMAL; PRAGMA trusted_schema=OFF;").map_err(err)?;
     Ok(conn)
 }
+fn open_read(dir:&TempDir)->Result<Connection,String>{
+    let conn=Connection::open_with_flags(dir.path().join("lines.sqlite"),OpenFlags::SQLITE_OPEN_READ_ONLY|OpenFlags::SQLITE_OPEN_NO_MUTEX).map_err(err)?;
+    conn.execute_batch("PRAGMA cache_size=-4096; PRAGMA temp_store=FILE; PRAGMA query_only=ON;").map_err(err)?;
+    Ok(conn)
+}
 struct LineBuilder{start:u64,length:u64,hash:blake3::Hasher,preview:Vec<u8>,last:[u8;2]}
 impl LineBuilder{
     fn new(start:u64)->Self{Self{start,length:0,hash:blake3::Hasher::new(),preview:Vec::with_capacity(PREVIEW),last:[0;2]}}
@@ -154,14 +159,14 @@ impl ResultIndex{
     pub fn page(&self,offset:u64,limit:u32,filter:&str)->Result<Page,String>{
         if limit==0||limit>1000||!["all","changed","same","different","leftOnly","rightOnly"].contains(&filter){return Err("Invalid line page request.".into())}
         let total=match filter{"all"=>self.summary.left_lines.max(self.summary.right_lines),"changed"=>self.summary.changed+self.summary.left_only+self.summary.right_only,"same"=>self.summary.equal_lines,"different"=>self.summary.changed,"leftOnly"=>self.summary.left_only,"rightOnly"=>self.summary.right_only,_=>unreachable!()};
-        let conn=connection(&self.dir)?;
+        let conn=open_read(&self.dir)?;
         let mut stmt=conn.prepare(if filter=="all"{"SELECT payload FROM results WHERE number>?3 AND ?1='all' ORDER BY number LIMIT ?2"}else{"SELECT payload FROM results WHERE (?1='changed' AND status!='same') OR status=?1 ORDER BY number LIMIT ?2 OFFSET ?3"}).map_err(err)?;
         let mut rows=stmt.query(params![filter,limit,offset]).map_err(err)?;
         let mut result=Vec::new();while let Some(row)=rows.next().map_err(err)?{let data:String=row.get(0).map_err(err)?;result.push(serde_json::from_str(&data).map_err(err)?)}
         Ok(Page{total,rows:result})
     }
     pub fn line(&self,number:u64)->Result<LinePair,String>{
-        let conn=connection(&self.dir)?;
+        let conn=open_read(&self.dir)?;
         let data:Option<String>=conn.query_row("SELECT payload FROM results WHERE number=?1",[number],|r|r.get(0)).optional().map_err(err)?;
         serde_json::from_str(&data.ok_or("Line does not exist.")?).map_err(err)
     }
@@ -172,7 +177,7 @@ impl ResultIndex{
         let path=std::fs::canonicalize(parent).map_err(err)?.join(target.file_name().ok_or("Choose a report path.")?);
         if std::fs::symlink_metadata(&path).is_ok(){return Err("Choose a new report filename. Existing files are protected.".into())}
         let mut file=NamedTempFile::new_in(path.parent().ok_or("Invalid report destination.")?).map_err(err)?;
-        let conn=connection(&self.dir)?;
+        let conn=open_read(&self.dir)?;
         let mut query=conn.prepare("SELECT payload FROM results WHERE status!='same' ORDER BY number").map_err(err)?;
         let mut rows=query.query([]).map_err(err)?;
         {

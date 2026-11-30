@@ -34,7 +34,8 @@ async function chooseRow(row:DbDifference|DbDiskRow){
 }
 const statusFilter=ref('all')
 const PAGE=100
-let epoch=0,pageEpoch=0,jobId='',exportJob='',alive=true
+let epoch=0,pageEpoch=0,jobId='',alive=true
+const exportJob=ref('')
 const resultId=ref(''),pageResult=shallowRef<DbDiskPage>({total:0,rows:[]}),pageBusy=ref(false)
 function discardResult(){
   const id=resultId.value
@@ -114,12 +115,12 @@ async function saveReport(format:'json'|'html'){
   try{
     const path=await chooseSavePath('database-comparison.'+format)
     if(!path||!alive||id!==resultId.value)return
-    exportJob=crypto.randomUUID()
-    await invoke('export_database_disk',{resultId:id,path,format,jobId:exportJob})
+    exportJob.value=crypto.randomUUID()
+    await invoke('export_database_disk',{resultId:id,path,format,jobId:exportJob.value})
     if(alive&&id===resultId.value)notice.value=t('Report exported.')
-  }catch(e){if(alive)error.value=String(e)}finally{exportJob='';reporting.value=false;activeSyncJobs.value--}
+  }catch(e){if(alive)error.value=String(e)}finally{exportJob.value='';reporting.value=false;activeSyncJobs.value--}
 }
-onBeforeUnmount(()=>{alive=false;stop();if(exportJob)void cancelJob(exportJob).catch(()=>{});secrets.value={left:'',right:''}})
+onBeforeUnmount(()=>{alive=false;stop();if(exportJob.value)void cancelJob(exportJob.value).catch(()=>{});secrets.value={left:'',right:''}})
 </script>
 <template>
 <section class="asset-module database-workspace">

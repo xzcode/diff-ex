@@ -26,6 +26,11 @@ fn open(dir:&TempDir)->Result<Connection,String>{
     conn.execute_batch("PRAGMA cache_size=-4096; PRAGMA temp_store=FILE; PRAGMA journal_mode=DELETE; PRAGMA synchronous=NORMAL; PRAGMA trusted_schema=OFF;").map_err(err)?;
     Ok(conn)
 }
+fn open_read(dir:&TempDir)->Result<Connection,String>{
+    let conn=Connection::open_with_flags(dir.path().join("records.sqlite"),OpenFlags::SQLITE_OPEN_READ_ONLY|OpenFlags::SQLITE_OPEN_NO_MUTEX).map_err(err)?;
+    conn.execute_batch("PRAGMA cache_size=-4096; PRAGMA temp_store=FILE; PRAGMA query_only=ON;").map_err(err)?;
+    Ok(conn)
+}
 fn ingest(conn:&mut Connection,reader:&mut dyn DbReader,relation:&str,schema:&DbSchema,side:u8,keys:&[String],ignore:&[String],flag:&AtomicBool)->Result<u64,String>{
     let tx=conn.transaction().map_err(err)?;
     let mut count=0u64;
@@ -115,7 +120,7 @@ pub fn compare_disk(left:DbRequest,right:DbRequest,options:DbOptions,flag:&Atomi
 impl DiskResult{
     pub fn page(&self,offset:u64,limit:u32,status:&str,query:&str)->Result<DiskPage,String>{
         if limit==0||limit>1000||!["all","different","leftOnly","rightOnly","same"].contains(&status){return Err("Invalid result page request.".into())}
-        let conn=open(&self.dir)?;
+        let conn=open_read(&self.dir)?;
         let q=query.to_lowercase();
         let total=if status=="all"&&q.is_empty(){self.summary.differences}else{
             conn.query_row("SELECT count(*) FROM differences WHERE (?1='all' OR status=?1) AND instr(search,?2)>0",params![status,q],|row|row.get(0)).map_err(err)?
@@ -131,7 +136,7 @@ impl DiskResult{
         Ok(DiskPage{total,rows})
     }
     pub fn detail(&self,seq:u64)->Result<DbRowDifference,String>{
-        let conn=open(&self.dir)?;
+        let conn=open_read(&self.dir)?;
         let payload:String=conn.query_row("SELECT payload FROM differences WHERE seq=?1",[seq],|row|row.get(0)).map_err(err)?;
         serde_json::from_str(&payload).map_err(err)
     }
@@ -143,7 +148,7 @@ impl DiskResult{
         if std::fs::symlink_metadata(&path).is_ok(){return Err("Choose a new report filename. Existing files are protected.".into())}
         let mut file=NamedTempFile::new_in(path.parent().ok_or("Invalid report destination.")?).map_err(err)?;
         let meta=serde_json::json!({"version":1,"kind":"database","left":{"engine":self.left.engine,"relation":self.left_relation},"right":{"engine":self.right.engine,"relation":self.right_relation},"options":self.options,"summary":self.summary});
-        let conn=open(&self.dir)?;
+        let conn=open_read(&self.dir)?;
         let mut query=conn.prepare("SELECT payload FROM differences ORDER BY seq").map_err(err)?;
         let mut rows=query.query([]).map_err(err)?;
         {
@@ -178,6 +183,42 @@ fn escape(s:&str)->String{s.replace('&',"&amp;").replace('<',"&lt;").replace('>'
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]
+    fn large_record_index_keeps_previews_bounded_and_full_details_exact(){
+        let dir=tempfile::tempdir().unwrap();
+        let a=dir.path().join("large-a.db");let b=dir.path().join("large-b.db");
+        for (path,note) in [(&a,"A"),(&b,"B")]{
+            let mut conn=Connection::open(path).unwrap();
+            conn.execute_batch("CREATE TABLE items(id INTEGER PRIMARY KEY,note TEXT);").unwrap();
+            let tx=conn.transaction().unwrap();
+            {
+                let mut insert=tx.prepare("INSERT INTO items VALUES(?1,?2)").unwrap();
+                let body=note.repeat(1024);
+                for i in 0..50_000{insert.execute(params![i,body]).unwrap();}
+            }
+            tx.commit().unwrap();
+        }
+        let req=|p:&Path|DbRequest{profile:DbProfile{path:p.to_str().unwrap().into(),..DbProfile::default()},secret:None,relation:"items".into()};
+        let disk=compare_disk(req(&a),req(&b),DbOptions::default(),&AtomicBool::new(false)).unwrap();
+        assert_eq!(disk.summary.differences,50_000);
+        let page=disk.page(49_950,100,"all","").unwrap();
+        assert_eq!(page.rows.len(),50);
+        assert!(serde_json::to_string(&page).unwrap().len()<10_000);
+        let row=disk.detail(page.rows[0].seq).unwrap();
+        assert_eq!(row.left.unwrap()["note"].value,"A".repeat(1024));
+        assert_eq!(disk.page(0,100,"different","note").unwrap().total,50_000);
+    }
+    #[test]
+    fn disk_rejects_duplicate_and_null_custom_keys(){
+        let dir=tempfile::tempdir().unwrap();let a=dir.path().join("a");let b=dir.path().join("b");
+        for p in [&a,&b]{let c=Connection::open(p).unwrap();c.execute_batch("CREATE TABLE items(id INTEGER PRIMARY KEY,k TEXT); INSERT INTO items VALUES(1,'same'),(2,'same');").unwrap();}
+        let req=|p:&Path|DbRequest{profile:DbProfile{path:p.to_str().unwrap().into(),..DbProfile::default()},secret:None,relation:"items".into()};
+        let opts=DbOptions{keys:vec!["k".into()],..DbOptions::default()};
+        let flag=AtomicBool::new(false);
+        assert!(compare_disk(req(&a),req(&b),opts.clone(),&flag).err().unwrap().contains("Duplicate comparison key"));
+        Connection::open(&a).unwrap().execute_batch("UPDATE items SET k=NULL WHERE id=1;").unwrap();
+        assert!(compare_disk(req(&a),req(&b),opts,&flag).err().unwrap().contains("NULL"));
+    }
     #[test]
     fn disk_index_matches_memory_results_and_pages_and_exports(){
         let dir=tempfile::tempdir().unwrap();

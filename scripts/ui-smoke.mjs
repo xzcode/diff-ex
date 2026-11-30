@@ -567,6 +567,18 @@ try {
   await waitState(w=>w?.sessions.find(s=>s.id===w.activeId)?.assetSettings?.tableDraft?.dirty===false,'table exported')
   checks.push('Detached table editing, keyed row merge, undo/redo, draft restoration and exact CSV export.')
 
+  // Disk-backed line comparisons use the same asset selector and retain only
+  // descriptors in the browser preview. No native data results are simulated.
+  await page.locator('.sidebar').getByRole('button',{name:'Large text compare',exact:true}).click()
+  await activeView().locator('.large-text-workspace').waitFor()
+  await selectAsset('left',file('large-left.log','text/plain','first\nsecond\n'))
+  await selectAsset('right',file('large-right.log','text/plain','first\nchanged\n'))
+  await activeView().getByText('Large text indexing requires the desktop app.',{exact:true}).waitFor()
+  assert.equal(await activeView().getByRole('button',{name:'Index and compare',exact:true}).isDisabled(),true)
+  await waitState(w=>w?.sessions.find(s=>s.id===w.activeId)?.assetSources?.right?.name==='large-right.log','large text file descriptors')
+  await screenshot('18-large-text-preview')
+  checks.push('Large text workspace uses descriptor-only recovery and clear native-only boundary.')
+
   assert.deepEqual(errors, [], 'No uncaught browser errors are permitted.')
   await writeFile(resolve(artifacts, 'report.json'), JSON.stringify({ ok: true, checks, errors }, null, 2))
   console.log(checks.map(check => `PASS ${check}`).join('\n'))

@@ -14,7 +14,8 @@ const page=ref(0),filter=ref('changed'),jumpNumber=ref('1'),selected=shallowRef<
 const PAGE=100
 const pages=computed(()=>Math.max(1,Math.ceil(data.value.total/PAGE)))
 const ready=computed(()=>isDesktop&&!!props.left?.ref.path&&!!props.right?.ref.path)
-let epoch=0,pageEpoch=0,jobId='',exportJob='',alive=true
+let epoch=0,pageEpoch=0,jobId='',alive=true
+const exportJob=ref('')
 function clear(){
   epoch++;pageEpoch++
   if(jobId)void cancelJob(jobId).catch(()=>{})
@@ -41,7 +42,7 @@ async function loadPage(){
   catch(e){if(alive&&request===pageEpoch)error.value=String(e)}
   finally{if(request===pageEpoch)pageBusy.value=false}
 }
-watch(filter,()=>{page.value=0})
+watch(filter,()=>{page.value=0},{flush:'sync'})
 watch([resultId,filter,page],()=>void loadPage(),{flush:'post'})
 function jump(){
   const n=Number(jumpNumber.value),max=Math.max(summary.value?.leftLines||0,summary.value?.rightLines||0)
@@ -54,15 +55,15 @@ async function exportReport(){
   try{
     const path=await chooseSavePath('large-text-differences.json')
     if(!path||!alive||id!==resultId.value)return
-    exportJob=crypto.randomUUID()
-    await invoke('export_large_text',{resultId:id,path,jobId:exportJob})
+    exportJob.value=crypto.randomUUID()
+    await invoke('export_large_text',{resultId:id,path,jobId:exportJob.value})
     if(alive&&id===resultId.value)notice.value=t('Report exported.')
   }catch(e){if(alive)error.value=String(e)}
-  finally{exportJob='';exporting.value=false;activeSyncJobs.value--}
+  finally{exportJob.value='';exporting.value=false;activeSyncJobs.value--}
 }
 const status=(s:string)=>t(({same:'Identical',different:'Changed',leftOnly:'Left only',rightOnly:'Right only'})[s]||s)
 function lineText(line:LargeLine|null){return line?line.preview+(line.truncated?' …':''):'—'}
-onBeforeUnmount(()=>{alive=false;clear();if(exportJob)void cancelJob(exportJob).catch(()=>{})})
+onBeforeUnmount(()=>{alive=false;clear();if(exportJob.value)void cancelJob(exportJob.value).catch(()=>{})})
 </script>
 <template>
   <section class="asset-module large-text-workspace">
