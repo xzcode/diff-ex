@@ -1,4 +1,4 @@
-//! Explicit read-only SFTP connections. Host verification precedes authentication.
+//! Explicit SFTP connections; read-only comparisons and no-clobber file copies. Host verification precedes authentication.
 use crate::files::{cancelled, hash_file, read_text, TextDocument};
 use crate::snapshots::{self, Index, SnapshotEntry, SnapshotItem};
 use base64::{engine::general_purpose::STANDARD_NO_PAD, Engine};
@@ -398,6 +398,167 @@ pub fn read(
         _ => Err("Unsupported source type.".into()),
     }
 }
+
+// Copy missing regular files between existing directory roots. Existing
+// destinations, symlinks, special entries and missing parents are rejected.
+pub mod copy {
+    use super::*;
+    use crate::files::same_metadata;
+    use ssh2::{ErrorCode,OpenFlags,OpenType,RenameFlags};
+    use std::io::{Write,Seek,SeekFrom};
+    use tempfile::NamedTempFile;
+    #[derive(Clone,Serialize)]
+    #[serde(rename_all="camelCase")]
+    pub struct Preview{pub relative:String,pub source:String,pub destination:String,pub size:u64,pub fingerprint:String}
+    pub struct Plan{source:RemoteSelection,target:RemoteSelection,pub preview:Preview}
+    fn local_path(root:&str,relative:&str,parent_only:bool)->Result<PathBuf,String>{
+        snapshots::safe_relative(relative)?;
+        let root=Path::new(root);
+        if !root.is_absolute(){return Err("Select an absolute local directory.".into())}
+        // Check each root component, not just the last component.
+        let mut current=PathBuf::new();
+        for part in root.components(){
+            if matches!(part,std::path::Component::ParentDir){return Err("Parent traversal is not supported.".into())}
+            current.push(part.as_os_str());
+            if matches!(part,std::path::Component::Prefix(_)|std::path::Component::RootDir){continue}
+            let meta=fs::symlink_metadata(&current).map_err(|e|e.to_string())?;
+            if !meta.is_dir()||meta.file_type().is_symlink(){return Err("Local root must be a non-link directory.".into())}
+        }
+        let parts:Vec<_>=relative.split('/').collect();
+        for (index,part) in parts.iter().enumerate(){
+            current.push(part);
+            if index+1==parts.len()&&parent_only{break}
+            let meta=fs::symlink_metadata(&current).map_err(|e|e.to_string())?;
+            if meta.file_type().is_symlink()||if index+1==parts.len(){!meta.is_file()}else{!meta.is_dir()}{
+                return Err("Copy requires regular files and existing non-link parent directories.".into())
+            }
+        }
+        Ok(current)
+    }
+    fn remote_path(sftp:&Sftp,root:&str,relative:&str,dest:bool)->Result<String,String>{
+        let root=remote_root(root)?;
+        if !checked_remote(sftp,&root)?.is_dir(){return Err("Copy requires directory comparison roots.".into())}
+        let path=join(&root,relative)?;
+        let parent=path.rsplit_once('/').map(|(a,_)|if a.is_empty(){"/"}else{a}).ok_or("Invalid destination parent.")?;
+        if !checked_remote(sftp,parent)?.is_dir(){return Err("Destination parent must already exist.".into())}
+        if !dest&&!checked_remote(sftp,&path)?.is_file(){return Err("Source must be a regular file.".into())}
+        Ok(path)
+    }
+    fn absent_local(path:&Path)->Result<(),String>{
+        match fs::symlink_metadata(path){Ok(_)=>Err("Destination already exists. No overwrite is permitted.".into()),Err(e) if e.kind()==std::io::ErrorKind::NotFound=>Ok(()),Err(e)=>Err(e.to_string())}
+    }
+    fn absent_remote(sftp:&Sftp,path:&str)->Result<(),String>{
+        match sftp.lstat(Path::new(path)){Ok(_)=>Err("Destination already exists. No overwrite is permitted.".into()),Err(e) if e.code()==ErrorCode::SFTP(2)=>Ok(()),Err(e)=>Err(e.to_string())}
+    }
+    fn source_snapshot(selection:&RemoteSelection,secret:Option<&str>,relative:&str,flag:&AtomicBool)->Result<(String,u64,String),String>{
+        if selection.kind=="local"{
+            let path=local_path(&selection.path,relative,false)?;
+            let before=fs::symlink_metadata(&path).map_err(|e|e.to_string())?;
+            let hash=hash_file(&path,flag)?;
+            if !same_metadata(&before,&fs::symlink_metadata(&path).map_err(|e|e.to_string())?){return Err("Source changed during preview.".into())}
+            Ok((path.to_str().ok_or("Non-Unicode source path.")?.into(),before.len(),hash))
+        }else if selection.kind=="sftp"{
+            let sftp=connect(&selection.profile,secret)?;
+            let path=remote_path(&sftp,&selection.path,relative,false)?;
+            let item=hash_remote(&sftp,&path,relative.into(),checked_remote(&sftp,&path)?,flag)?;
+            Ok((path,item.size,item.fingerprint.ok_or("Source hash unavailable.")?))
+        }else{Err("Unsupported copy source.".into())}
+    }
+    fn destination(selection:&RemoteSelection,secret:Option<&str>,relative:&str)->Result<String,String>{
+        if selection.kind=="local"{
+            let path=local_path(&selection.path,relative,true)?;absent_local(&path)?;
+            Ok(path.to_str().ok_or("Non-Unicode destination path.")?.into())
+        }else if selection.kind=="sftp"{
+            let sftp=connect(&selection.profile,secret)?;let path=remote_path(&sftp,&selection.path,relative,true)?;absent_remote(&sftp,&path)?;Ok(path)
+        }else{Err("Unsupported copy destination.".into())}
+    }
+    pub fn prepare(source:RemoteRequest,target:RemoteRequest,relative:&str,expected:&str,flag:&AtomicBool)->Result<Plan,String>{
+        cancelled(flag)?;
+        if source.source.kind!="sftp"&&target.source.kind!="sftp"{return Err("At least one source must be SFTP.".into())}
+        let (path,size,fingerprint)=source_snapshot(&source.source,source.secret.as_deref(),relative,flag)?;
+        if fingerprint!=expected{return Err("Source changed since comparison. Compare again.".into())}
+        let dest=destination(&target.source,target.secret.as_deref(),relative)?;
+        Ok(Plan{source:source.source,target:target.source,preview:Preview{relative:relative.into(),source:path,destination:dest,size,fingerprint}})
+    }
+    fn transfer(input:&mut impl Read,output:&mut impl Write,flag:&AtomicBool)->Result<(u64,String),String>{
+        let mut bytes=vec![0u8;128*1024];let mut size=0u64;let mut hash=blake3::Hasher::new();
+        loop{cancelled(flag)?;let n=input.read(&mut bytes).map_err(|e|e.to_string())?;if n==0{break}
+            size=size.checked_add(n as u64).ok_or("File size overflow.")?;hash.update(&bytes[..n]);output.write_all(&bytes[..n]).map_err(|e|e.to_string())?;
+        }
+        output.flush().map_err(|e|e.to_string())?;Ok((size,hash.finalize().to_hex().to_string()))
+    }
+    fn check_bytes(plan:&Plan,size:u64,hash:&str)->Result<(),String>{
+        if size!=plan.preview.size||hash!=plan.preview.fingerprint{return Err("Source or staged content changed. No result was published.".into())}Ok(())
+    }
+    fn stage_source(plan:&Plan,secret:Option<&str>,staged:&mut NamedTempFile,flag:&AtomicBool)->Result<(),String>{
+        let relative=&plan.preview.relative;
+        if plan.source.kind=="local"{
+            let path=local_path(&plan.source.path,relative,false)?;
+            if path.to_str()!=Some(&plan.preview.source){return Err("Source path changed.".into())}
+            let before=fs::symlink_metadata(&path).map_err(|e|e.to_string())?;
+            let mut input=fs::File::open(&path).map_err(|e|e.to_string())?;
+            if !same_metadata(&before,&input.metadata().map_err(|e|e.to_string())?){return Err("Source replaced.".into())}
+            let (size,hash)=transfer(&mut input,staged.as_file_mut(),flag)?;
+            if !same_metadata(&before,&input.metadata().map_err(|e|e.to_string())?)||!same_metadata(&before,&fs::symlink_metadata(&path).map_err(|e|e.to_string())?){return Err("Source changed while copying.".into())}
+            check_bytes(plan,size,&hash)
+        }else{
+            let sftp=connect(&plan.source.profile,secret)?;let path=remote_path(&sftp,&plan.source.path,relative,false)?;
+            if path!=plan.preview.source{return Err("Source path changed.".into())}
+            let before=checked_remote(&sftp,&path)?;
+            let mut input=sftp.open(Path::new(&path)).map_err(|e|e.to_string())?;
+            if !same_stat(&before,&input.stat().map_err(|e|e.to_string())?){return Err("Source replaced.".into())}
+            let (size,hash)=transfer(&mut input,staged.as_file_mut(),flag)?;
+            if !same_stat(&before,&input.stat().map_err(|e|e.to_string())?)||!same_stat(&before,&checked_remote(&sftp,&path)?){return Err("Source changed while copying.".into())}
+            check_bytes(plan,size,&hash)
+        }
+    }
+    pub fn execute(plan:Plan,source_secret:Option<String>,target_secret:Option<String>,flag:&AtomicBool)->Result<Preview,String>{
+        cancelled(flag)?;
+        // Stage and verify the complete original stream before any destination write.
+        let mut staged=NamedTempFile::new().map_err(|e|e.to_string())?;
+        stage_source(&plan,source_secret.as_deref(),&mut staged,flag)?;
+        staged.as_file_mut().seek(SeekFrom::Start(0)).map_err(|e|e.to_string())?;
+        if plan.target.kind=="local"{
+            let path=local_path(&plan.target.path,&plan.preview.relative,true)?;
+            if path.to_str()!=Some(&plan.preview.destination){return Err("Destination path changed.".into())}
+            absent_local(&path)?;
+            let mut output=NamedTempFile::new_in(path.parent().ok_or("Invalid parent.")?).map_err(|e|e.to_string())?;
+            let (size,hash)=transfer(staged.as_file_mut(),output.as_file_mut(),flag)?;
+            check_bytes(&plan,size,&hash)?;
+            output.as_file().sync_all().map_err(|e|e.to_string())?;
+            cancelled(flag)?;
+            if local_path(&plan.target.path,&plan.preview.relative,true)?!=path{return Err("Destination path changed.".into())}
+            output.persist_noclobber(&path).map_err(|e|e.error.to_string())?;
+        }else{
+            let sftp=connect(&plan.target.profile,target_secret.as_deref())?;
+            let path=remote_path(&sftp,&plan.target.path,&plan.preview.relative,true)?;
+            if path!=plan.preview.destination{return Err("Destination path changed.".into())}
+            absent_remote(&sftp,&path)?;
+            let parent=path.rsplit_once('/').ok_or("Invalid parent.")?.0;
+            let temp=format!("{parent}/.diff-ex-{}.part",uuid::Uuid::new_v4());
+            let mut output=sftp.open_mode(Path::new(&temp),OpenFlags::WRITE|OpenFlags::CREATE|OpenFlags::EXCLUSIVE,0o600,OpenType::File).map_err(|e|e.to_string())?;
+            let result=(||{
+                let (size,hash)=transfer(staged.as_file_mut(),&mut output,flag)?;
+                check_bytes(&plan,size,&hash)?;
+                output.close().map_err(|e|e.to_string())?;
+                let actual=hash_remote(&sftp,&temp,temp.clone(),checked_remote(&sftp,&temp)?,flag)?;
+                check_bytes(&plan,actual.size,actual.fingerprint.as_deref().ok_or("Staged hash unavailable.")?)?;
+                cancelled(flag)?;
+                if remote_path(&sftp,&plan.target.path,&plan.preview.relative,true)?!=path{return Err("Destination path changed.".into())}
+                absent_remote(&sftp,&path)?;
+                // Do not request overwrite, native or atomic flags. SFTP v3
+                // rename without overwrite must fail if destination exists.
+                sftp.rename(Path::new(&temp),Path::new(&path),Some(RenameFlags::empty())).map_err(|e|format!("Server refused non-overwriting rename: {e}"))?;
+                Ok(())
+            })();
+            drop(output);
+            if result.is_err(){let _=sftp.unlink(Path::new(&temp));}
+            result?;
+        }
+        Ok(plan.preview)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
