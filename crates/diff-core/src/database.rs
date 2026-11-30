@@ -7,11 +7,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::AtomicBool;
 
 pub mod disk;
-pub mod sync_copy;
 pub mod mongo_db;
 pub mod mysql_db;
 pub mod postgres_db;
 pub mod sqlite;
+pub mod sync_copy;
 
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", default)]

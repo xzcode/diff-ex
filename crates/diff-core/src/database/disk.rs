@@ -273,27 +273,67 @@ pub fn compare_disk(
     })
 }
 impl DiskResult {
-    pub(crate) fn sync_sources(&self)->(DbProfile,DbProfile,String,String,DbOptions){
-        (self.left.clone(),self.right.clone(),self.left_relation.clone(),self.right_relation.clone(),self.options.clone())
+    pub(crate) fn sync_sources(&self) -> (DbProfile, DbProfile, String, String, DbOptions) {
+        (
+            self.left.clone(),
+            self.right.clone(),
+            self.left_relation.clone(),
+            self.right_relation.clone(),
+            self.options.clone(),
+        )
     }
-    pub(crate) fn visit_differences(&self,flag:&AtomicBool,mut visitor:impl FnMut(DbRowDifference)->Result<(),String>)->Result<(),String>{
-        let conn=open_read(&self.dir)?;let mut stmt=conn.prepare("SELECT payload FROM differences ORDER BY seq").map_err(err)?;let mut rows=stmt.query([]).map_err(err)?;
-        while let Some(row)=rows.next().map_err(err)?{cancelled(flag)?;let text:String=row.get(0).map_err(err)?;visitor(serde_json::from_str(&text).map_err(err)?)?;}Ok(())
+    pub(crate) fn visit_differences(
+        &self,
+        flag: &AtomicBool,
+        mut visitor: impl FnMut(DbRowDifference) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let conn = open_read(&self.dir)?;
+        let mut stmt = conn
+            .prepare("SELECT payload FROM differences ORDER BY seq")
+            .map_err(err)?;
+        let mut rows = stmt.query([]).map_err(err)?;
+        while let Some(row) = rows.next().map_err(err)? {
+            cancelled(flag)?;
+            let text: String = row.get(0).map_err(err)?;
+            visitor(serde_json::from_str(&text).map_err(err)?)?;
+        }
+        Ok(())
     }
-    pub(crate) fn find_difference(&self,key:&str)->Result<Option<DbRowDifference>,String>{
+    pub(crate) fn find_difference(&self, key: &str) -> Result<Option<DbRowDifference>, String> {
         use rusqlite::OptionalExtension;
-        let conn=open_read(&self.dir)?;let data:Option<String>=conn.query_row("SELECT payload FROM differences WHERE full_key=?1",[key],|r|r.get(0)).optional().map_err(err)?;
-        data.map(|v|serde_json::from_str(&v).map_err(err)).transpose()
+        let conn = open_read(&self.dir)?;
+        let data: Option<String> = conn
+            .query_row(
+                "SELECT payload FROM differences WHERE full_key=?1",
+                [key],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(err)?;
+        data.map(|v| serde_json::from_str(&v).map_err(err))
+            .transpose()
     }
-    pub(crate) fn match_differences(&self,other:&Self,flag:&AtomicBool)->Result<(),String>{
-        let a=open_read(&self.dir)?;let b=open_read(&other.dir)?;
-        let mut sa=a.prepare("SELECT payload FROM differences ORDER BY seq").map_err(err)?;let mut sb=b.prepare("SELECT payload FROM differences ORDER BY seq").map_err(err)?;
-        let mut ar=sa.query([]).map_err(err)?;let mut br=sb.query([]).map_err(err)?;
-        loop{cancelled(flag)?;match (ar.next().map_err(err)?,br.next().map_err(err)?){
-            (None,None)=>return Ok(()),
-            (Some(l),Some(r)) if l.get::<_,String>(0).map_err(err)?==r.get::<_,String>(0).map_err(err)?=>{},
-            _=>return Err("Compared records changed. Create a fresh preview.".into()),
-        }}
+    pub(crate) fn match_differences(&self, other: &Self, flag: &AtomicBool) -> Result<(), String> {
+        let a = open_read(&self.dir)?;
+        let b = open_read(&other.dir)?;
+        let mut sa = a
+            .prepare("SELECT payload FROM differences ORDER BY seq")
+            .map_err(err)?;
+        let mut sb = b
+            .prepare("SELECT payload FROM differences ORDER BY seq")
+            .map_err(err)?;
+        let mut ar = sa.query([]).map_err(err)?;
+        let mut br = sb.query([]).map_err(err)?;
+        loop {
+            cancelled(flag)?;
+            match (ar.next().map_err(err)?, br.next().map_err(err)?) {
+                (None, None) => return Ok(()),
+                (Some(l), Some(r))
+                    if l.get::<_, String>(0).map_err(err)?
+                        == r.get::<_, String>(0).map_err(err)? => {}
+                _ => return Err("Compared records changed. Create a fresh preview.".into()),
+            }
+        }
     }
     pub fn page(
         &self,
