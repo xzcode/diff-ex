@@ -93,7 +93,7 @@ The screenshots below show the original v0.1.0 production browser preview before
 
 ## Get and build
 
-Open a successful `master` run of the [desktop workflow](https://github.com/xzcode/diff-ex/actions/workflows/ci.yml), then download the matching item under **Artifacts**. GitHub requires signing in to download workflow artifacts.
+Download the public [v0.1.0-preview.1 release](https://github.com/xzcode/diff-ex/releases/tag/v0.1.0-preview.1). Development builds are available from successful [desktop workflows](https://github.com/xzcode/diff-ex/actions/workflows/ci.yml) under **Artifacts**; those downloads require GitHub sign-in.
 
 | Platform | Artifact | Contents |
 | --- | --- | --- |
@@ -101,7 +101,7 @@ Open a successful `master` run of the [desktop workflow](https://github.com/xzco
 | macOS Intel / Apple Silicon | `diff-ex-macos-universal` | Universal `.dmg` and zipped `.app` |
 | Linux x64 | `diff-ex-linux-x64` | `.deb` and `.AppImage` |
 
-These are development builds. Tagged builds publish to [Releases](https://github.com/xzcode/diff-ex/releases) after verification and all platform builds succeed. [The handoff](docs/HANDOFF_2026-11-27.md) records the builds and checks actually completed.
+These are development artifact names. Public versions are published to [Releases](https://github.com/xzcode/diff-ex/releases) after verification and all platform builds and installed smoke tests succeed. [The handoff](docs/HANDOFF_2026-11-27.md) records the builds and checks actually completed.
 
 ### Prerequisites
 
