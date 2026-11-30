@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="public/diff-ex.svg" width="76" alt="Diff EX 图标" />
+  <img src="assets/ex-brand/icon.png" width="80" height="80" alt="Diff EX logo" />
   <h1>Diff EX</h1>
   <p>比较文件，理解差异，自由合并。</p>
   <p><a href="README.md">English</a> · <strong>简体中文</strong></p>

@@ -1,0 +1,44 @@
+{
+  "brand_version": "1.0",
+  "revision": "v1.0.0-rollout.1",
+  "repository": "xzcode/ex-brand",
+  "commit": "7086bb1e6c74a72b023703cd52630376118e7777",
+  "product": "diff-ex",
+  "native_sha256": "ee406efc7e24953ef4d37c8f27b66f62e5144945ecd4e5f56eee130a49f105a4",
+  "quality": "approved source-derived raster exports; not native HD",
+  "files": {
+    "assets/ex-brand/icon.png": {
+      "sha256": "ee406efc7e24953ef4d37c8f27b66f62e5144945ecd4e5f56eee130a49f105a4",
+      "source": "icons/diff-ex/native.png"
+    },
+    "src-tauri/icons/32x32.png": {
+      "sha256": "ebb72fc139735af42ee4d918e7c321d163581d35c89078fb23506267a7ae5fbe",
+      "source": "icons/diff-ex/32.png"
+    },
+    "src-tauri/icons/128x128.png": {
+      "sha256": "8e0ca9a006743cbaab0aba0ea9bc1fbe2071f62336e67a516b95d731d451538a",
+      "source": "icons/diff-ex/128.png"
+    },
+    "src-tauri/icons/128x128@2x.png": {
+      "sha256": "67f8801547ab42549faf99413c7ddd7411c92fbcef21f4630d79f8b3c891ed7c",
+      "source": "icons/diff-ex/256.png"
+    },
+    "src-tauri/icons/icon.ico": {
+      "sha256": "923c8a5bd8ec154c50c97aa03e3f7767d03ef7af063bf508e91153ccc053653f",
+      "source": "icons/diff-ex/icon.ico"
+    },
+    "src-tauri/icons/icon.icns": {
+      "sha256": "3eb37fcd8c4ef7d298f5bec2490e530fd86e8ada84662c3066baed085748f22a",
+      "source": "icons/diff-ex/icon.icns"
+    },
+    "src-tauri/icons/icon.png": {
+      "sha256": "3f88d0c7bc291faeda1f0483db2264229190ccae428b3f3f5c9e4baf920b143b",
+      "source": "icons/diff-ex/512.png"
+    },
+    "public/ex-brand.png": {
+      "sha256": "ee406efc7e24953ef4d37c8f27b66f62e5144945ecd4e5f56eee130a49f105a4",
+      "source": "icons/diff-ex/native.png"
+    }
+  },
+  "notes": "All product logos use the same locked artwork. Existing system status/notification glyphs are not product logos."
+}
