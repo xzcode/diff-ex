@@ -103,6 +103,13 @@ try {
   })
   await page.goto(baseUrl, { waitUntil: 'networkidle' })
   await page.getByRole('button', { name: 'Open example', exact: true }).waitFor()
+  assert.equal(await page.locator('.comparison-card').count(), 14, 'Keep all existing workspaces on the overview.')
+  assert.equal(await page.locator('.comparison-nav .nav-item').count(), 14, 'Keep all workspaces reachable from the navigation.')
+  await page.setViewportSize({width: 860, height: 580})
+  assert.equal(await page.locator('.sidebar-footer').evaluate(el => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight }), true, 'Sidebar footer remains within the viewport at compact height.')
+  await page.locator('.comparison-nav').getByRole('button', {name: 'Large text compare', exact: true}).scrollIntoViewIfNeeded()
+  assert.equal(await page.locator('.comparison-nav').getByRole('button', {name: 'Large text compare', exact: true}).isVisible(), true)
+  await page.setViewportSize({width: 1440, height: 1000})
   await screenshot('01-overview')
 
   // Real Monaco worker + merge/undo + persistence: no direct model mutation.
