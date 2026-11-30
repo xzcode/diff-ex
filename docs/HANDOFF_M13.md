@@ -11,3 +11,7 @@ Base: 110b172d4afbac31565a9c908ce02d2aff4b844f (public preview verified).
 Remaining scope: variable-length editing, binary range alignment, table column operations/real workbook roundtrip, YAML/XML node edits, archive members and full M14/M15 performance/sync/update work. Memory scales with patch count and loaded table rows.
 
 The first full CI passed native core, desktop command checks, CLI and all database/SFTP fixtures, but Chromium revealed a blur race in coordinate-based cell editing: the prior cell value could be prepended to the typed replacement. Fixed by resolving coordinate updates synchronously on input; the smoke test now asserts the exact textarea value before applying. A standalone paged draft view permits continued review/edit/export even when the original browser files are unavailable or alignment is invalid. Replacing the opposite source retains the independent draft; replacing the edited source requires explicit discard.
+
+## Final M13 status
+
+[Corrected full CI](https://github.com/xzcode/diff-ex/actions/runs/46342127997) passed, including the exact table-edit input and restored draft CSV download. Source and documentation were fast-forwarded into master at 82e8c525d0779bca3dd31f775db0d7094dc89f6c. No public release asset was replaced.

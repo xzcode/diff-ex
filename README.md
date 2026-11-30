@@ -10,7 +10,7 @@
 
 **Diff EX is an offline desktop comparison and merge tool for Windows, macOS and Linux.** It combines an editable two-pane workspace with an independent Rust comparison engine. No account, server, telemetry or file upload is needed.
 
-> **Status: public preview v0.1.0-preview.1; M13 editing development.** M0–M12 delivered the first working comparison suite, including database comparison and a standalone CLI/batch runner. The current development branch adds safe binary and table result drafts. This is not a claim that every item in the long-term Beyond Compare replacement plan is complete. See the [roadmap](docs/ROADMAP.md) and [handoff](docs/HANDOFF_2026-11-27.md) for precise status and verification evidence.
+> **Status: public preview v0.1.0-preview.1; M14 large-data development.** M0–M12 delivered the first working comparison suite, including database comparison and a standalone CLI/batch runner. M13 editing passed CI and was merged; M14 adds disk-backed record and large-text indexes. These development changes are not part of the published preview. This is not a claim that every item in the long-term Beyond Compare replacement plan is complete. See the [roadmap](docs/ROADMAP.md) and [handoff](docs/HANDOFF_2026-11-27.md) for precise status and verification evidence.
 
 ## What works
 
@@ -43,7 +43,7 @@ Choose **Settings → Appearance** for Pure black, Graphite (gray), White, Soft 
 
 Binary comparison does not infer insertion/deletion alignment; image comparison uses decoded first-frame pixels rather than metadata or animations; spreadsheet comparison uses loaded cell values, not formatting, macros or recalculated formulas. Excel/OpenDocument reading requires the desktop app. Browser sessions restore file references, not file handles.
 
-**Editing development (M13):** Choose Edit copy in the binary or table workspace and choose a target side. Binary editing supports length-preserving hex edits and copying the overlapping opposite page, with sparse draft patches and streaming new-file export. The full source BLAKE3 fingerprint and original byte preimages must match; export never overwrites an existing file. Table editing supports cell edits, aligned opposite cell/row merges, append/delete rows and CSV/TSV output with UTF-8 and optional BOM. It uses a detached text-value draft and does not rewrite original workbooks. Both drafts have session undo/redo, dirty indicators and local workspace recovery; undo/redo history itself is not persisted. Table drafts store cell values locally and binary drafts store modified offsets/bytes and the source fingerprint. Whole-file binary scanning is disabled while a draft is active; page comparisons use the draft bytes. Browser table export is a normal download, and native binary editing requires the desktop app.
+**Editing (M13):** Choose Edit copy in the binary or table workspace and choose a target side. Binary editing supports length-preserving hex edits and copying the overlapping opposite page, with sparse draft patches and streaming new-file export. The full source BLAKE3 fingerprint and original byte preimages must match; export never overwrites an existing file. Table editing supports cell edits, aligned opposite cell/row merges, append/delete rows and CSV/TSV output with UTF-8 and optional BOM. It uses a detached text-value draft and does not rewrite original workbooks. Both drafts have session undo/redo, dirty indicators and local workspace recovery; undo/redo history itself is not persisted. Table drafts store cell values locally and binary drafts store modified offsets/bytes and the source fingerprint. Whole-file binary scanning is disabled while a draft is active; page comparisons use the draft bytes. Browser table export is a normal download, and native binary editing requires the desktop app.
 
 ## Three-way merge and archives
 
@@ -75,7 +75,20 @@ diff-ex-cli compare git /path/repo /path/repo --left-revision HEAD --right-revis
 diff-ex-cli batch tasks.json --format html --output report.html
 ```
 
-Database comparisons keep row indexes in memory; use stable snapshots or pause writes, especially for MongoDB and nontransactional SQL tables. PostgreSQL data comparison uses typed server text values and MongoDB preserves BSON value types and nested order. Comparisons are per selected relation, not complete database migration analysis. Reports may include sensitive record values and source paths; handle them locally. CLI batch currently supports local file/folder/document/archive/structured and Git tasks, not database or SFTP credentials.
+The desktop database workspace now streams source records into a private temporary SQLite index, compares two sorted cursors using exact typed keys/values, and retrieves only bounded record previews per page. Full details load on demand; reports stream to new JSON or HTML files without overwriting an existing file. Disk space is required for both source indexes and the differences. Use stable snapshots or pause writes, especially for MongoDB and nontransactional SQL tables. PostgreSQL data comparison uses typed server text values and MongoDB preserves BSON value types and nested order. Comparisons are per selected relation, not complete database migration analysis. Reports may include sensitive record values and source paths; handle them locally. CLI batch currently supports local file/folder/document/archive/structured and Git tasks, not database or SFTP credentials.
+
+## Large text comparison (M14 development)
+
+Choose **Large text compare** and select two UTF-8 files in the desktop app. The native engine streams file bytes in 128 KiB chunks, validates UTF-8 across chunk boundaries, hashes each LF-delimited line including its exact terminator, and stores line numbers, offsets, byte lengths and up to 512 bytes of preview on disk. Long lines are fully compared even if the preview is truncated. CRLF and LF are distinguished; a lone CR remains part of the line. UTF-16, NUL bytes and invalid UTF-8 are rejected instead of being silently reinterpreted. BOM bytes are included in the comparison. The comparison uses **same-position lines**, not insertion/deletion alignment, and is read-only. Use the normal text editor for edit-distance comparison and merging.
+
+The result is pageable and filterable, with a line-number jump and streamed JSON differences report. The CLI uses the same index:
+
+```sh
+diff-ex-cli large-text old.log new.log
+diff-ex-cli large-text old.log new.log --output differences.json
+```
+
+Without an output path, the CLI prints only summary counts and source fingerprints. Report previews are bounded; they are not full replacement text or an applyable patch. Exit codes remain 0 equal, 1 different, 2 error. Large-text and database indexes are temporary local files, not workspace snapshots or remote uploads. Close/recompare normally releases the completed index; a crash or forced termination may leave temporary data. This is not secure erasure. A single database record or driver response can still require substantial memory, and filtered count queries can take time. Use adequate disk space and appropriate file permissions.
 
 ## Install and system integration
 
@@ -170,9 +183,9 @@ The tests target merge coordinates/line endings, exact JSON numbers, duplicate k
 - `src-tauri/`: native commands, cancellation, trusted plan storage and atomic workspace persistence.
 - `docs/`: [product specification](docs/PRD.md), [architecture](docs/ARCHITECTURE.md), [formats and safety](docs/SAFETY_AND_FORMATS.md), [roadmap](docs/ROADMAP.md).
 
-There are no arbitrary limits on tabs, saved sessions, file counts or file sizes. Text editing and exact text comparison still load content into memory; directory hashing streams file bytes. Large-file paging and a fully interruptible text-diff engine are future work. Synchronization is atomic per file, not a transaction over an entire directory tree. See the format document for preserved metadata and recovery behavior.
+There are no arbitrary limits on tabs, saved sessions, file counts or file sizes. Text editing and exact text comparison still load content into memory; directory hashing streams file bytes. Large-text positional paging and disk-backed database results are implemented in M14 development. Exact edit-distance text alignment, large-file editing, and a fully interruptible ordinary text-diff engine remain future work. Synchronization is atomic per file, not a transaction over an entire directory tree. See the format document for preserved metadata and recovery behavior.
 
-Remaining scope includes variable-length binary edits, native workbook write-back/formatting, YAML/XML node write-back, directory three-way merge, disk-backed large-data comparison, remote/database synchronization, and signed updates. See the roadmap for details.
+Remaining scope includes variable-length binary edits, native workbook write-back/formatting, YAML/XML node write-back, directory three-way merge, disk-backed exact text alignment and large spreadsheet processing, remote/database synchronization, and signed updates. See the roadmap for details.
 
 ## License
 

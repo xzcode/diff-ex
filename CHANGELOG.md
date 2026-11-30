@@ -1,10 +1,12 @@
 # Changelog
 
-## Unreleased — M13 editing
+## Unreleased — M13/M14 editing and large data
 
 - Native length-preserving binary copy editing with full source fingerprint and atomic no-overwrite export.
 - Detached table cell/row editing, keyed merges, add/delete rows, undo/redo, UTF-8 CSV/TSV export and local draft recovery.
 - Twelve-language editing controls and regression coverage.
+- Disk-backed database comparison with streamed ingestion, bounded page summaries, on-demand details and full streaming report exports.
+- Read-only positional UTF-8 large-text comparison and CLI, line previews, line navigation, cancellation and temporary index ownership.
 
 ## 0.1.0-preview.1 — first public preview
 
