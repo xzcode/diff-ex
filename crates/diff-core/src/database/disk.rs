@@ -1,0 +1,175 @@
+//! A temporary disk-backed record index. Only one decoded row from each
+//! source and one result row are needed by the comparison loop.
+use super::*;
+use rusqlite::{params,Connection,OpenFlags};
+use std::io::{BufWriter,Write};
+use std::path::Path;
+use tempfile::{TempDir,NamedTempFile};
+
+#[derive(Debug,Clone,Serialize)]
+#[serde(rename_all="camelCase")]
+pub struct DiskSummary{
+    pub schema:Vec<DbDifference>,pub left_rows:u64,pub right_rows:u64,pub equal_rows:u64,
+    pub differences:u64,pub keys:Vec<String>,pub data_compared:bool,
+}
+#[derive(Debug,Serialize)]
+#[serde(rename_all="camelCase")]
+pub struct DiskPage{pub total:u64,pub rows:Vec<DbRowDifference>}
+
+pub struct DiskResult{dir:TempDir,pub summary:DiskSummary,left:DbProfile,right:DbProfile,left_relation:String,right_relation:String,options:DbOptions}
+fn open(dir:&TempDir)->Result<Connection,String>{
+    let conn=Connection::open_with_flags(dir.path().join("records.sqlite"),OpenFlags::SQLITE_OPEN_READ_WRITE|OpenFlags::SQLITE_OPEN_CREATE|OpenFlags::SQLITE_OPEN_NO_MUTEX).map_err(err)?;
+    // Private ephemeral files, bounded SQLite cache, no crash recovery promise.
+    conn.execute_batch("PRAGMA cache_size=-4096; PRAGMA temp_store=FILE; PRAGMA journal_mode=DELETE; PRAGMA synchronous=NORMAL; PRAGMA trusted_schema=OFF;").map_err(err)?;
+    Ok(conn)
+}
+fn ingest(conn:&mut Connection,reader:&mut dyn DbReader,relation:&str,schema:&DbSchema,side:u8,keys:&[String],ignore:&[String],flag:&AtomicBool)->Result<u64,String>{
+    let tx=conn.transaction().map_err(err)?;
+    let mut count=0u64;
+    {
+        let mut stmt=tx.prepare_cached("INSERT INTO records(side,key,payload) VALUES(?1,?2,?3)").map_err(err)?;
+        reader.stream_rows(relation,schema,flag,&mut |mut row|{
+            cancelled(flag)?;
+            let key=key_for(&row,keys)?;
+            row.retain(|k,_|!ignore.contains(k));
+            let payload=serde_json::to_string(&row).map_err(err)?;
+            stmt.execute(params![side,key,payload]).map_err(|e|{
+                if e.sqlite_error_code()==Some(rusqlite::ErrorCode::ConstraintViolation){format!("Duplicate comparison key: {key}")}else{err(e)}
+            })?;
+            count+=1;Ok(())
+        })?;
+    }
+    cancelled(flag)?;
+    tx.commit().map_err(err)?;
+    Ok(count)
+}
+pub fn compare_disk(left:DbRequest,right:DbRequest,options:DbOptions,flag:&AtomicBool)->Result<DiskResult,String>{
+    let Prepared{mut a,mut b,sa,sb,schema,keys}=prepare(&left,&right,&options,flag)?;
+    let dir=tempfile::Builder::new().prefix("diff-ex-db-").tempdir().map_err(err)?;
+    let mut conn=open(&dir)?;
+    conn.execute_batch("CREATE TABLE records(side INTEGER NOT NULL,key TEXT NOT NULL,payload TEXT NOT NULL,PRIMARY KEY(side,key)) WITHOUT ROWID; CREATE TABLE differences(seq INTEGER PRIMARY KEY,status TEXT NOT NULL,search TEXT NOT NULL,payload TEXT NOT NULL);").map_err(err)?;
+    let mut summary=DiskSummary{schema,left_rows:0,right_rows:0,equal_rows:0,differences:0,keys,data_compared:options.mode!="schema"};
+    if summary.data_compared{
+        summary.left_rows=ingest(&mut conn,&mut *a,&left.relation,&sa,0,&summary.keys,&options.ignore_columns,flag)?;
+        summary.right_rows=ingest(&mut conn,&mut *b,&right.relation,&sb,1,&summary.keys,&options.ignore_columns,flag)?;
+        drop(a);drop(b);
+        // The payload is canonical JSON of a BTreeMap with typed values; exact
+        // equality needs no deserialization. Key order is SQLite BINARY.
+        let tx=conn.transaction().map_err(err)?;
+        {
+            let mut query=tx.prepare("SELECT l.key,l.payload,r.payload FROM records l LEFT JOIN records r ON r.side=1 AND r.key=l.key WHERE l.side=0 UNION ALL SELECT r.key,NULL,r.payload FROM records r LEFT JOIN records l ON l.side=0 AND l.key=r.key WHERE r.side=1 AND l.key IS NULL ORDER BY 1").map_err(err)?;
+            let mut rows=query.query([]).map_err(err)?;
+            let mut insert=tx.prepare_cached("INSERT INTO differences(status,search,payload) VALUES(?1,?2,?3)").map_err(err)?;
+            while let Some(row)=rows.next().map_err(err)?{
+                cancelled(flag)?;
+                let key:String=row.get(0).map_err(err)?;
+                let l:Option<String>=row.get(1).map_err(err)?;
+                let r:Option<String>=row.get(2).map_err(err)?;
+                if l==r{summary.equal_rows+=1;continue}
+                let left=l.map(|v|serde_json::from_str::<Row>(&v).map_err(err)).transpose()?;
+                let right=r.map(|v|serde_json::from_str::<Row>(&v).map_err(err)).transpose()?;
+                if let Some(diff)=row_difference(key,left,right){
+                    let search=format!("{} {}",diff.key,diff.columns.join(" ")).to_lowercase();
+                    insert.execute(params![diff.status,search,serde_json::to_string(&diff).map_err(err)?]).map_err(err)?;
+                    summary.differences+=1;
+                }
+            }
+        }
+        cancelled(flag)?;
+        tx.commit().map_err(err)?;
+        conn.execute_batch("DROP TABLE records; CREATE INDEX difference_status ON differences(status,seq);").map_err(err)?;
+    }
+    cancelled(flag)?;
+    drop(conn);
+    // Passwords remain outside this result. Profiles contain no secrets.
+    Ok(DiskResult{dir,summary,left:left.profile,right:right.profile,left_relation:left.relation,right_relation:right.relation,options})
+}
+impl DiskResult{
+    pub fn page(&self,offset:u64,limit:u32,status:&str,query:&str)->Result<DiskPage,String>{
+        if limit==0||limit>1000||!["all","different","leftOnly","rightOnly","same"].contains(&status){return Err("Invalid result page request.".into())}
+        let conn=open(&self.dir)?;
+        let q=query.to_lowercase();
+        let total=if status=="all"&&q.is_empty(){self.summary.differences}else{
+            conn.query_row("SELECT count(*) FROM differences WHERE (?1='all' OR status=?1) AND instr(search,?2)>0",params![status,q],|row|row.get(0)).map_err(err)?
+        };
+        let mut stmt=conn.prepare("SELECT payload FROM differences WHERE (?1='all' OR status=?1) AND instr(search,?2)>0 ORDER BY seq LIMIT ?3 OFFSET ?4").map_err(err)?;
+        let mut raw=stmt.query(params![status,q,limit,offset]).map_err(err)?;
+        let mut rows=Vec::new();
+        while let Some(row)=raw.next().map_err(err)?{let payload:String=row.get(0).map_err(err)?;rows.push(serde_json::from_str(&payload).map_err(err)?)}
+        Ok(DiskPage{total,rows})
+    }
+    pub fn export(&self,path:&str,format:&str,flag:&AtomicBool)->Result<(),String>{
+        if !["json","html"].contains(&format){return Err("Unsupported report format.".into())}
+        let target=Path::new(path);
+        let parent=target.parent().filter(|p|!p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+        let path=std::fs::canonicalize(parent).map_err(err)?.join(target.file_name().ok_or("Choose a report path.")?);
+        if std::fs::symlink_metadata(&path).is_ok(){return Err("Choose a new report filename. Existing files are protected.".into())}
+        let mut file=NamedTempFile::new_in(path.parent().ok_or("Invalid report destination.")?).map_err(err)?;
+        let meta=serde_json::json!({"version":1,"kind":"database","left":{"engine":self.left.engine,"relation":self.left_relation},"right":{"engine":self.right.engine,"relation":self.right_relation},"options":self.options,"summary":self.summary});
+        let conn=open(&self.dir)?;
+        let mut query=conn.prepare("SELECT payload FROM differences ORDER BY seq").map_err(err)?;
+        let mut rows=query.query([]).map_err(err)?;
+        {
+            let mut out=BufWriter::new(file.as_file_mut());
+            if format=="html"{
+                out.write_all(b"<!doctype html><meta charset=\"utf-8\"><title>Diff EX database report</title><style>body{font:14px system-ui;margin:28px}pre{white-space:pre-wrap;overflow-wrap:anywhere;border-bottom:1px solid #ddd;padding:12px}</style><h1>Diff EX database report</h1><pre>").map_err(err)?;
+                out.write_all(escape(&serde_json::to_string_pretty(&meta).map_err(err)?).as_bytes()).map_err(err)?;
+                out.write_all(b"</pre><h2>Changed records</h2>").map_err(err)?;
+            }else{
+                out.write_all(b"{\"metadata\":").map_err(err)?;
+                serde_json::to_writer(&mut out,&meta).map_err(err)?;
+                out.write_all(b",\"rows\":[").map_err(err)?;
+            }
+            let mut first=true;
+            while let Some(row)=rows.next().map_err(err)?{
+                cancelled(flag)?;
+                let data:String=row.get(0).map_err(err)?;
+                if format=="html"{out.write_all(b"<pre>").map_err(err)?;out.write_all(escape(&data).as_bytes()).map_err(err)?;out.write_all(b"</pre>\n").map_err(err)?;}
+                else{if !first{out.write_all(b",").map_err(err)?}out.write_all(data.as_bytes()).map_err(err)?;first=false;}
+            }
+            if format=="json"{out.write_all(b"]}\n").map_err(err)?}
+            out.flush().map_err(err)?;
+        }
+        file.as_file().sync_all().map_err(err)?;
+        cancelled(flag)?;
+        file.persist_noclobber(&path).map_err(|e|format!("Could not create new report: {}",e.error))?;
+        Ok(())
+    }
+}
+fn escape(s:&str)->String{s.replace('&',"&amp;").replace('<',"&lt;").replace('>',"&gt;").replace('"',"&quot;").replace('\'',"&#39;")}
+
+#[cfg(test)]
+mod tests{
+    use super::*;
+    #[test]
+    fn disk_index_matches_memory_results_and_pages_and_exports(){
+        let dir=tempfile::tempdir().unwrap();
+        let a=dir.path().join("a.db");let b=dir.path().join("b.db");
+        for (path,from,to) in [(&a,0,8000),(&b,2000,10000)]{
+            let mut conn=Connection::open(path).unwrap();
+            conn.execute_batch("CREATE TABLE items(id INTEGER PRIMARY KEY,note TEXT);").unwrap();
+            let tx=conn.transaction().unwrap();
+            for i in from..to{tx.execute("INSERT INTO items VALUES(?1,?2)",params![i,if path==&a||i%2==0{"same"}else{"<changed>"}]).unwrap();}
+            tx.commit().unwrap();
+        }
+        let req=|p:&Path|DbRequest{profile:DbProfile{path:p.to_str().unwrap().into(),..DbProfile::default()},secret:None,relation:"items".into()};
+        let flag=AtomicBool::new(false);
+        let disk=compare_disk(req(&a),req(&b),DbOptions::default(),&flag).unwrap();
+        let mem=compare(req(&a),req(&b),DbOptions::default(),&flag).unwrap();
+        assert_eq!(disk.summary.differences,mem.rows.len() as u64);
+        assert_eq!(disk.summary.equal_rows,mem.equal_rows);
+        let page=disk.page(100,73,"all","").unwrap();
+        assert_eq!(serde_json::to_value(&page.rows).unwrap(),serde_json::to_value(&mem.rows[100..173]).unwrap());
+        assert_eq!(disk.page(0,100,"leftOnly","").unwrap().total,2000);
+        let output=dir.path().join("report.json");
+        disk.export(output.to_str().unwrap(),"json",&flag).unwrap();
+        let report:Json=serde_json::from_slice(&std::fs::read(&output).unwrap()).unwrap();
+        assert_eq!(report["rows"].as_array().unwrap().len(),mem.rows.len());
+        assert!(disk.export(output.to_str().unwrap(),"json",&flag).is_err());
+        let html=dir.path().join("report.html");
+        disk.export(html.to_str().unwrap(),"html",&flag).unwrap();
+        assert!(!std::fs::read_to_string(html).unwrap().contains("<changed>"));
+        assert!(compare_disk(req(&a),req(&b),DbOptions::default(),&AtomicBool::new(true)).is_err());
+        let temp=disk.dir.path().to_path_buf();drop(disk);assert!(!temp.exists());
+    }
+}

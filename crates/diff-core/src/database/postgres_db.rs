@@ -82,14 +82,13 @@ impl DbReader for Reader {
             objects,
         })
     }
-    fn rows(
+    fn stream_rows(
         &mut self,
         relation: &str,
         schema: &DbSchema,
-        keys: &[String],
-        ignore: &[String],
         cancel: &AtomicBool,
-    ) -> Result<Rows, String> {
+        sink: &mut dyn FnMut(Row) -> Result<(), String>,
+    ) -> Result<(), String> {
         // Server-native text representation handles arrays, numerics, dates and
         // extension types without lossy conversion through JS floating point.
         let fields = schema
@@ -111,7 +110,6 @@ impl DbReader for Reader {
             )
             .map_err(err)?;
         use postgres::fallible_iterator::FallibleIterator;
-        let mut rows = Rows::new();
         while let Some(row) = query.next().map_err(err)? {
             cancelled(cancel)?;
             let mut result = Row::new();
@@ -125,8 +123,8 @@ impl DbReader for Reader {
                     },
                 );
             }
-            insert(&mut rows, result, keys, ignore)?;
+            sink(result)?;
         }
-        Ok(rows)
+        Ok(())
     }
 }

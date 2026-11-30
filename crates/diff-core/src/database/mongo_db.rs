@@ -127,21 +127,19 @@ impl DbReader for Reader {
             objects,
         })
     }
-    fn rows(
+    fn stream_rows(
         &mut self,
         relation: &str,
         _schema: &DbSchema,
-        keys: &[String],
-        ignore: &[String],
         cancel: &AtomicBool,
-    ) -> Result<Rows, String> {
+        sink: &mut dyn FnMut(Row) -> Result<(), String>,
+    ) -> Result<(), String> {
         let cursor = self
             .db
             .collection::<Document>(relation)
             .find(doc! {})
             .run()
             .map_err(err)?;
-        let mut rows = Rows::new();
         for document in cursor {
             cancelled(cancel)?;
             let document = document.map_err(err)?;
@@ -160,8 +158,8 @@ impl DbReader for Reader {
                 };
                 row.insert(name, val);
             }
-            insert(&mut rows, row, keys, ignore)?;
+            sink(row)?;
         }
-        Ok(rows)
+        Ok(())
     }
 }

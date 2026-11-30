@@ -94,14 +94,13 @@ impl DbReader for Reader {
             objects,
         })
     }
-    fn rows(
+    fn stream_rows(
         &mut self,
         relation: &str,
         schema: &DbSchema,
-        keys: &[String],
-        ignore: &[String],
         cancel: &AtomicBool,
-    ) -> Result<Rows, String> {
+        sink: &mut dyn FnMut(Row) -> Result<(), String>,
+    ) -> Result<(), String> {
         let sql = format!(
             "SELECT {} FROM {}",
             schema
@@ -114,7 +113,6 @@ impl DbReader for Reader {
         );
         let mut stmt = self.conn.prepare(&sql).map_err(err)?;
         let mut query = stmt.query([]).map_err(err)?;
-        let mut rows = Rows::new();
         while let Some(row) = query.next().map_err(err)? {
             cancelled(cancel)?;
             let mut result = Row::new();
@@ -131,9 +129,9 @@ impl DbReader for Reader {
                 };
                 result.insert(col.name.clone(), v);
             }
-            insert(&mut rows, result, keys, ignore)?;
+            sink(result)?;
         }
-        Ok(rows)
+        Ok(())
     }
 }
 #[cfg(test)]
