@@ -7,3 +7,5 @@ The existing release workflow tests Linux DEB installation. This independent dia
 - The workflow is not a release gate until the installed GUI checks are confirmed working on the hosted runners. These runners may lack an interactive desktop. It never touches user-owned computers or credentials.
 
 For the first diagnostic Windows run the workflow consumes build artifact run 46221877376. For subsequent runs use the workflow_dispatch run_id input with a build containing both desktop artifacts. A successful build alone is not evidence of a successful installed GUI test.
+
+The first Windows diagnostic installed NSIS, launched the app and successfully opened the text and forwarded binary pair. The batch session existed, but the raw path-string assertion timed out. The diagnostic now normalizes Windows verbatim paths and checks that the paths actually read the expected fixture content, recording the last failed assertion. Both Windows and macOS tests now consume the published preview build artifacts from run 46223987373. No release asset or tag is modified by this diagnostic branch.

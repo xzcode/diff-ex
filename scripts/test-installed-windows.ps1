@@ -18,7 +18,16 @@ foreach ($keyPath in $menuKeys) {
     $existing = $registry.OpenSubKey($keyPath)
     if ($existing) { $existing.Dispose(); throw "Existing menu on runner: $keyPath" }
 }
+# Rust canonicalize emits verbatim Windows paths (\\?\D:\...) while
+# PowerShell Join-Path emits normal drive paths. Normalize for comparison,
+# and additionally read the real target so a bad path cannot pass.
+function Normalize-FilePath([string]$Path) {
+    if ($Path.StartsWith('\\?\UNC\', [StringComparison]::OrdinalIgnoreCase)) { $Path = '\\' + $Path.Substring(8) }
+    elseif ($Path.StartsWith('\\?\', [StringComparison]::OrdinalIgnoreCase)) { $Path = $Path.Substring(4) }
+    return [IO.Path]::GetFullPath($Path)
+}
 function Wait-Workspace([string]$Stage) {
+    $lastError = ''
     for ($i=0; $i -lt 100; $i++) {
         $primary.Refresh()
         if ($primary.HasExited) { throw "Desktop exited during $Stage with $($primary.ExitCode)" }
@@ -36,17 +45,23 @@ function Wait-Workspace([string]$Stage) {
                 $batch = @($state.sessions | Where-Object { $_.kind -eq 'batch' -and $_.batchItems[0].id -eq 'fixture' })
                 if (-not $batch.Count) { throw 'Batch not loaded' }
                 $task = $batch[0].batchItems[0]
-                if ($task.left -ne (Join-Path $files 'left notes.txt') -or $task.right -ne (Join-Path $files 'right notes.txt')) { throw 'Manifest relative paths not resolved' }
+                $leftPath = Normalize-FilePath $task.left
+                $rightPath = Normalize-FilePath $task.right
+                if ($leftPath -ne (Normalize-FilePath (Join-Path $files 'left notes.txt')) -or $rightPath -ne (Normalize-FilePath (Join-Path $files 'right notes.txt'))) {
+                    throw "Manifest relative paths not resolved: left=$($task.left), right=$($task.right)"
+                }
+                if ([IO.File]::ReadAllText($leftPath) -cne ("left fixture"+[char]10) -or [IO.File]::ReadAllText($rightPath) -cne ("right fixture"+[char]10)) { throw 'Resolved paths do not contain expected fixture bytes' }
+                Write-Output 'Manifest resolved paths exist and contain original data.'
             }
             Write-Output "Installed NSIS: $Stage passed"
             return
-        } catch { Start-Sleep -Milliseconds 700 }
+        } catch { $lastError = $_.Exception.Message; Start-Sleep -Milliseconds 700 }
     }
     if (Test-Path -LiteralPath $workspace) {
         $state = Get-Content -LiteralPath $workspace -Raw | ConvertFrom-Json
         Write-Output ('Workspace kinds: ' + (($state.sessions | ForEach-Object { $_.kind }) -join ', '))
     }
-    throw "Timed out waiting for $Stage"
+    throw "Timed out waiting for $Stage. Last check: $lastError"
 }
 function Forward-Paths([string]$Arguments) {
     $secondary = Start-Process -FilePath $exe -WorkingDirectory $files -ArgumentList $Arguments -PassThru

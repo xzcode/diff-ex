@@ -25,13 +25,12 @@ jobs:
           name: diff-ex-windows-x64
           path: packages
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.run_id || '46221877376' }}
+          run-id: ${{ inputs.run_id || '46223987373' }}
       - name: Run installed application and Explorer integration
         shell: pwsh
         run: ./scripts/test-installed-windows.ps1 -PackageDirectory packages
   macos:
     name: Installed macOS application archive
-    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
@@ -40,6 +39,6 @@ jobs:
           name: diff-ex-macos-universal
           path: packages
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.run_id }}
+          run-id: ${{ inputs.run_id || '46223987373' }}
       - name: Launch the application and send native file-open events
         run: bash scripts/test-installed-macos.sh packages
