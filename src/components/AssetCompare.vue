@@ -3,7 +3,7 @@ import {computed,onBeforeUnmount,ref,shallowRef} from 'vue'
 import {FolderOpen,File,X} from 'lucide-vue-next'
 import type {AssetRef,AssetSettings,CompareSession,Language,Side,TextDocument} from '../contracts'
 import {assetSides,browserAsset,chooseNativeAsset,displaySize,makeReader} from '../lib/asset-io'
-import {isDesktop} from '../lib/bridge'
+import {isDesktop,confirmAction,activeSyncJobs} from '../lib/bridge'
 import {translate} from '../lib/i18n'
 import {defaultAssetSettings} from '../lib/workspace'
 import BinaryCompare from './BinaryCompare.vue'
@@ -26,6 +26,14 @@ const readerFor=(side:Side)=>side==='left'?left.value:right.value
 const sourceFor=(side:Side)=>props.session.assetSources?.[side]??null
 const accept=computed(()=>props.session.kind==='image'?'image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif,.ico':props.session.kind==='archive'?'.zip,.jar,.apk,.war,.tar,.tar.gz,.tgz,.gz,.7z':props.session.kind==='document'?'.doc,.docx,.docm,.pdf':props.session.kind==='table'?'.csv,.tsv,.tab,.txt,.xlsx,.xls,.xlsm,.xlsb,.ods':'*')
 function register(side:Side,value:unknown){if(value instanceof HTMLInputElement)inputs[side]=value}
+const hasDraft=computed(()=>!!settings.value.binaryDraft||!!settings.value.tableDraft)
+async function mayReplace():Promise<boolean>{
+  if(activeSyncJobs.value)return false
+  if(!hasDraft.value)return true
+  if(!await confirmAction(t('Discard the editing draft and change sources?'),t('Discard draft')))return false
+  if(!alive||activeSyncJobs.value)return false
+  emit('update-settings',{binaryDraft:null,tableDraft:null});return true
+}
 function setSource(side:Side,value:AssetRef|null){
   emit('update-source',side,value)
   emit('update-settings',side==='left'?{leftSheet:'',binaryOffset:0}:{rightSheet:'',binaryOffset:0})
@@ -35,17 +43,18 @@ async function choose(side:Side){
   if(!isDesktop){inputs[side]?.click();return}
   if(picking.value)return
   picking.value=true
-  try{const asset=await chooseNativeAsset();if(asset&&alive)setSource(side,asset)}
+  try{const asset=await chooseNativeAsset();if(asset&&alive&&await mayReplace())setSource(side,asset)}
   catch(error){if(alive)sourceError.value=String(error)}
   finally{picking.value=false}
 }
-function onBrowserFile(side:Side,event:Event){
+async function onBrowserFile(side:Side,event:Event){
   const input=event.target as HTMLInputElement,file=input.files?.[0]
   input.value=''
-  if(!file)return
+  if(!file||!await mayReplace())return
   browserFiles.value={...browserFiles.value,[side]:file};setSource(side,browserAsset(file))
 }
-function clear(side:Side){
+async function clear(side:Side){
+  if(!await mayReplace())return
   const next={...browserFiles.value};delete next[side];browserFiles.value=next;setSource(side,null)
 }
 onBeforeUnmount(()=>{alive=false;browserFiles.value={}})
@@ -61,8 +70,8 @@ onBeforeUnmount(()=>{alive=false;browserFiles.value={}})
           <span v-else>{{ sourceFor(side)?displaySize(sourceFor(side)!.size):'—' }}</span>
         </div>
         <input v-if="!isDesktop" :ref="v=>register(side,v)" :data-asset-side="side" type="file" :accept="accept" hidden @change="onBrowserFile(side,$event)"/>
-        <button class="btn" :disabled="picking" :title="t(side==='left'?'Open left file':'Open right file')" @click="choose(side)"><FolderOpen :size="15"/>{{ t('Open file') }}</button>
-        <button v-if="sourceFor(side)" class="btn-icon" :title="t('Remove file')" @click="clear(side)"><X :size="15"/></button>
+        <button class="btn" :disabled="picking||!!activeSyncJobs" :title="t(side==='left'?'Open left file':'Open right file')" @click="choose(side)"><FolderOpen :size="15"/>{{ t('Open file') }}</button>
+        <button v-if="sourceFor(side)" class="btn-icon" :disabled="!!activeSyncJobs" :title="t('Remove file')" @click="clear(side)"><X :size="15"/></button>
       </div>
     </div>
     <div v-if="sourceError" class="error-banner" role="alert"><span>{{ sourceError }}</span><button @click="sourceError=''"><X :size="15"/></button></div>

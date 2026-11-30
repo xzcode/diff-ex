@@ -1,6 +1,6 @@
 import { isLocale } from './i18n'
 import { validBatchItem } from './batch-manifest'
-import type { AssetRef, AssetSettings, DbProfile, DbSource, DbOptions, DbEngine, MergeDraft, GitSelection, RemoteSelection, SshProfile, CompareKind, CompareSession, Preferences, Side, TextDocument } from '../contracts'
+import type { AssetRef, AssetSettings, BinaryDraft, TableDraft, DbProfile, DbSource, DbOptions, DbEngine, MergeDraft, GitSelection, RemoteSelection, SshProfile, CompareKind, CompareSession, Preferences, Side, TextDocument } from '../contracts'
 
 export interface SavedSession { id: string; name: string; savedAt: string; session: CompareSession }
 export interface Workspace { version: 1; sessions: CompareSession[]; activeId: string; preferences: Preferences; savedSessions: SavedSession[] }
@@ -52,10 +52,22 @@ function validAsset(value: unknown): value is AssetRef | null {
   return (a.path === null || (typeof a.path === 'string' && !!a.path)) && typeof a.name === 'string' &&
     Number.isSafeInteger(a.size) && a.size >= 0 && typeof a.modified === 'string'
 }
+function validBinaryDraft(v:unknown):boolean{
+  if(v==null)return true
+  if(typeof v!=='object'||Array.isArray(v))return false
+  const d=v as BinaryDraft
+  return ['left','right'].includes(d.side)&&!!d.source&&validAsset(d.source)&&!!d.source.path&&/^[0-9a-f]{64}$/.test(d.fingerprint)&&typeof d.dirty==='boolean'&&Array.isArray(d.patches)&&d.patches.every((p,i,a)=>!!p&&Number.isSafeInteger(p.offset)&&p.offset>=0&&p.offset<d.source.size&&(i===0||a[i-1].offset<p.offset)&&[p.before,p.after].every(n=>Number.isInteger(n)&&n>=0&&n<=255)&&p.before!==p.after)
+}
+function validTableDraft(v:unknown):boolean{
+  if(v==null)return true
+  if(typeof v!=='object'||Array.isArray(v))return false
+  const d=v as TableDraft
+  return ['left','right'].includes(d.side)&&typeof d.sourceName==='string'&&typeof d.dirty==='boolean'&&!!d.sheet&&d.sheet.rowStart===0&&d.sheet.colStart===0&&Array.isArray(d.sheet.rows)&&d.sheet.rows.every(row=>Array.isArray(row)&&row.every(c=>c!==null&&typeof c==='object'&&typeof c.value==='string'&&c.kind==='string'))
+}
 function validAssetSettings(value: unknown): boolean {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
   const p = { ...defaultAssetSettings(), ...value }
-  return Number.isSafeInteger(p.binaryOffset) && p.binaryOffset >= 0 && [256,512,1024,4096].includes(p.binaryPageSize) &&
+  return validBinaryDraft(p.binaryDraft)&&validTableDraft(p.tableDraft)&&Number.isSafeInteger(p.binaryOffset) && p.binaryOffset >= 0 && [256,512,1024,4096].includes(p.binaryPageSize) &&
     ['side','overlay','split','heat'].includes(p.imageMode) &&
     Number.isInteger(p.imageTolerance) && p.imageTolerance >= 0 && p.imageTolerance <= 255 &&
     Number.isFinite(p.imageMix) && p.imageMix >= 0 && p.imageMix <= 100 &&
@@ -77,7 +89,7 @@ export function newSession(kind: CompareKind = 'text'): CompareSession {
 }
 export const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T
 export const isSideDirty = (session: CompareSession, side: Side): boolean => session[side].content !== (side === 'left' ? session.savedLeft : session.savedRight) || metadataSignature(session[side]) !== ((side === 'left' ? session.savedLeftMetadata : session.savedRightMetadata) ?? metadataSignature(session[side]))
-export const isDirty = (session: CompareSession): boolean => isSideDirty(session, 'left') || isSideDirty(session, 'right') || !!(session.merge && (session.merge.base.content !== session.merge.savedBase || session.merge.output.content !== session.merge.savedOutput || metadataSignature(session.merge.output) !== session.merge.savedOutputMetadata))
+export const isDirty = (session: CompareSession): boolean => !!(session.assetSettings?.binaryDraft?.dirty||session.assetSettings?.tableDraft?.dirty) || isSideDirty(session, 'left') || isSideDirty(session, 'right') || !!(session.merge && (session.merge.base.content !== session.merge.savedBase || session.merge.output.content !== session.merge.savedOutput || metadataSignature(session.merge.output) !== session.merge.savedOutputMetadata))
 function validDocument(v: unknown): v is TextDocument {
   if (!v || typeof v !== 'object') return false
   const x = v as TextDocument

@@ -114,7 +114,12 @@ export interface AssetRef {
   size: number
   modified: string
 }
+export interface BytePatch {offset:number;before:number;after:number}
+export interface BinaryDraft {side:Side;source:AssetRef;fingerprint:string;patches:BytePatch[];dirty:boolean}
+export interface TableDraft {side:Side;sheet:TableSheet;sourceName:string;dirty:boolean}
 export interface AssetSettings {
+  binaryDraft?:BinaryDraft|null
+  tableDraft?:TableDraft|null
   binaryOffset: number
   binaryPageSize: number
   imageMode: 'side' | 'overlay' | 'split' | 'heat'
