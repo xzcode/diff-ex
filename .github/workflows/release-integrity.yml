@@ -1,0 +1,32 @@
+name: Verify published preview checksum filenames
+on:
+  push:
+    branches: ['work/m12-release-integrity']
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Verify immutable release binaries and publish supplemental checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag=v0.1.0-preview.1
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/refs/tags/$tag" --jq .object.sha)" = 5901a73a16967dd31fdd43c87cba5bfdffaf2d18
+          d=$(mktemp -d)
+          trap 'rm -rf "$d"' EXIT
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" > "$d/release.json"
+          gh release download "$tag" --pattern SHA256SUMS.txt --dir "$d"
+          python3 scripts/published-checksums.py "$d/release.json" "$d/SHA256SUMS.txt" "$d/SHA256SUMS-published.txt"
+          if gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fx SHA256SUMS-published.txt >/dev/null; then
+            mkdir "$d/current"
+            gh release download "$tag" --pattern SHA256SUMS-published.txt --dir "$d/current"
+            cmp "$d/current/SHA256SUMS-published.txt" "$d/SHA256SUMS-published.txt"
+          else
+            gh release upload "$tag" "$d/SHA256SUMS-published.txt"
+          fi
+          echo "Published checksum names verified. No executable asset or tag changed."
