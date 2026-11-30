@@ -299,23 +299,47 @@ impl DiskResult {
         }
         Ok(())
     }
-    pub(crate) fn verify_retained(&self,after:&Self,direction:&str,flag:&AtomicBool)->Result<(),String>{
-        let a=open_read(&self.dir)?;let b=open_read(&after.dir)?;
-        let mut sa=a.prepare("SELECT payload FROM differences WHERE status=?1 ORDER BY seq").map_err(err)?;
-        let mut sb=b.prepare("SELECT payload FROM differences ORDER BY seq").map_err(err)?;
-        let retained=if direction=="leftToRight"{"rightOnly"}else{"leftOnly"};
-        let mut ar=sa.query([retained]).map_err(err)?;let mut br=sb.query([]).map_err(err)?;
-        loop{
+    pub(crate) fn verify_retained(
+        &self,
+        after: &Self,
+        direction: &str,
+        flag: &AtomicBool,
+    ) -> Result<(), String> {
+        let a = open_read(&self.dir)?;
+        let b = open_read(&after.dir)?;
+        let mut sa = a
+            .prepare("SELECT payload FROM differences WHERE status=?1 ORDER BY seq")
+            .map_err(err)?;
+        let mut sb = b
+            .prepare("SELECT payload FROM differences ORDER BY seq")
+            .map_err(err)?;
+        let retained = if direction == "leftToRight" {
+            "rightOnly"
+        } else {
+            "leftOnly"
+        };
+        let mut ar = sa.query([retained]).map_err(err)?;
+        let mut br = sb.query([]).map_err(err)?;
+        loop {
             cancelled(flag)?;
-            match (ar.next().map_err(err)?,br.next().map_err(err)?){
-                (None,None)=>return Ok(()),
-                (Some(l),Some(r))=>{
-                    let expected:DbRowDifference=serde_json::from_str(&l.get::<_,String>(0).map_err(err)?).map_err(err)?;
-                    let actual:DbRowDifference=serde_json::from_str(&r.get::<_,String>(0).map_err(err)?).map_err(err)?;
-                    let value=if direction=="leftToRight"{expected.right}else{expected.left};
-                    if actual.key!=expected.key||actual.left.is_some()||actual.right!=value{return Err("Retained row changed.".into())}
-                },
-                _=>return Err("Retained row count changed.".into())
+            match (ar.next().map_err(err)?, br.next().map_err(err)?) {
+                (None, None) => return Ok(()),
+                (Some(l), Some(r)) => {
+                    let expected: DbRowDifference =
+                        serde_json::from_str(&l.get::<_, String>(0).map_err(err)?).map_err(err)?;
+                    let actual: DbRowDifference =
+                        serde_json::from_str(&r.get::<_, String>(0).map_err(err)?).map_err(err)?;
+                    let value = if direction == "leftToRight" {
+                        expected.right
+                    } else {
+                        expected.left
+                    };
+                    if actual.key != expected.key || actual.left.is_some() || actual.right != value
+                    {
+                        return Err("Retained row changed.".into());
+                    }
+                }
+                _ => return Err("Retained row count changed.".into()),
             }
         }
     }
