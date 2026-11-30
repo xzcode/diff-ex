@@ -19,7 +19,10 @@ app="$d/Diff EX.app"
 exe="$app/Contents/MacOS/diff-ex"
 test -x "$exe"
 codesign --verify --deep --strict "$app"
-lipo -verify_arch arm64 x86_64 "$exe"
+archs=$(lipo -archs "$exe")
+echo "Application architectures: $archs"
+case " $archs " in *" arm64 "*) ;; *) echo 'arm64 slice missing' >&2; exit 1;; esac
+case " $archs " in *" x86_64 "*) ;; *) echo 'x86_64 slice missing' >&2; exit 1;; esac
 python3 - "$app/Contents/Info.plist" <<'PY'
 import plistlib,sys
 p=plistlib.load(open(sys.argv[1],'rb'))
