@@ -1,6 +1,6 @@
 use diff_ex_core::{
     archives, assets, batch, binary_edit, database, directories, documents, files, git_compare,
-    launch, large_text, remote, structured, sync, text, workbooks,
+    large_text, launch, remote, structured, sync, text, workbooks,
 };
 use std::{
     collections::HashMap,
@@ -19,8 +19,8 @@ struct AppState {
     plans: Mutex<HashMap<String, sync::PreparedSyncPlan>>,
     workspace_lock: Mutex<()>,
     open_requests: Mutex<Vec<Vec<String>>>,
-    disk_results: Mutex<HashMap<String,Arc<database::disk::DiskResult>>>,
-    line_results: Mutex<HashMap<String,Arc<large_text::ResultIndex>>>,
+    disk_results: Mutex<HashMap<String, Arc<database::disk::DiskResult>>>,
+    line_results: Mutex<HashMap<String, Arc<large_text::ResultIndex>>>,
 }
 impl AppState {
     fn start(&self, id: &str) -> Result<Arc<AtomicBool>, String> {
@@ -42,82 +42,217 @@ impl AppState {
 // The disk index remains owned by the native process. Only bounded result pages
 // travel over IPC. A caller's result identifier is never interpreted as a path.
 #[derive(serde::Serialize)]
-#[serde(rename_all="camelCase")]
-struct DiskDatabaseResponse{result_id:String,summary:database::disk::DiskSummary}
+#[serde(rename_all = "camelCase")]
+struct DiskDatabaseResponse {
+    result_id: String,
+    summary: database::disk::DiskSummary,
+}
 #[derive(serde::Serialize)]
-#[serde(rename_all="camelCase")]
-struct LargeTextResponse{result_id:String,summary:large_text::Summary}
+#[serde(rename_all = "camelCase")]
+struct LargeTextResponse {
+    result_id: String,
+    summary: large_text::Summary,
+}
 #[tauri::command]
-async fn compare_database_disk(state:State<'_,AppState>,left:database::DbRequest,right:database::DbRequest,options:database::DbOptions,job_id:String)->Result<DiskDatabaseResponse,String>{
-    let flag=state.start(&job_id)?;
-    let worker_flag=flag.clone();
-    let built=tauri::async_runtime::spawn_blocking(move||database::disk::compare_disk(left,right,options,&worker_flag)).await.map_err(|e|e.to_string()).and_then(|r|r);
-    let result=(||{
-        let built=built?;
-        if flag.load(Ordering::Relaxed){return Err("Comparison cancelled.".into())}
-        let summary=built.summary.clone();
-        let result_id=job_id.clone();
-        state.disk_results.lock().map_err(|e|e.to_string())?.insert(result_id.clone(),Arc::new(built));
-        Ok(DiskDatabaseResponse{result_id,summary})
+async fn compare_database_disk(
+    state: State<'_, AppState>,
+    left: database::DbRequest,
+    right: database::DbRequest,
+    options: database::DbOptions,
+    job_id: String,
+) -> Result<DiskDatabaseResponse, String> {
+    let flag = state.start(&job_id)?;
+    let worker_flag = flag.clone();
+    let built = tauri::async_runtime::spawn_blocking(move || {
+        database::disk::compare_disk(left, right, options, &worker_flag)
+    })
+    .await
+    .map_err(|e| e.to_string())
+    .and_then(|r| r);
+    let result = (|| {
+        let built = built?;
+        if flag.load(Ordering::Relaxed) {
+            return Err("Comparison cancelled.".into());
+        }
+        let summary = built.summary.clone();
+        let result_id = job_id.clone();
+        state
+            .disk_results
+            .lock()
+            .map_err(|e| e.to_string())?
+            .insert(result_id.clone(), Arc::new(built));
+        Ok(DiskDatabaseResponse { result_id, summary })
     })();
-    state.finish(&job_id);result
+    state.finish(&job_id);
+    result
 }
 #[tauri::command]
-async fn database_disk_page(state:State<'_,AppState>,result_id:String,offset:u64,limit:u32,status:String,query:String)->Result<database::disk::DiskPage,String>{
-    let result=state.disk_results.lock().map_err(|e|e.to_string())?.get(&result_id).cloned().ok_or("Database comparison expired. Compare again.")?;
-    tauri::async_runtime::spawn_blocking(move||result.page(offset,limit,&status,&query)).await.map_err(|e|e.to_string())?
+async fn database_disk_page(
+    state: State<'_, AppState>,
+    result_id: String,
+    offset: u64,
+    limit: u32,
+    status: String,
+    query: String,
+) -> Result<database::disk::DiskPage, String> {
+    let result = state
+        .disk_results
+        .lock()
+        .map_err(|e| e.to_string())?
+        .get(&result_id)
+        .cloned()
+        .ok_or("Database comparison expired. Compare again.")?;
+    tauri::async_runtime::spawn_blocking(move || result.page(offset, limit, &status, &query))
+        .await
+        .map_err(|e| e.to_string())?
 }
 #[tauri::command]
-async fn database_disk_detail(state:State<'_,AppState>,result_id:String,seq:u64)->Result<database::DbRowDifference,String>{
-    let result=state.disk_results.lock().map_err(|e|e.to_string())?.get(&result_id).cloned().ok_or("Database comparison expired. Compare again.")?;
-    tauri::async_runtime::spawn_blocking(move||result.detail(seq)).await.map_err(|e|e.to_string())?
+async fn database_disk_detail(
+    state: State<'_, AppState>,
+    result_id: String,
+    seq: u64,
+) -> Result<database::DbRowDifference, String> {
+    let result = state
+        .disk_results
+        .lock()
+        .map_err(|e| e.to_string())?
+        .get(&result_id)
+        .cloned()
+        .ok_or("Database comparison expired. Compare again.")?;
+    tauri::async_runtime::spawn_blocking(move || result.detail(seq))
+        .await
+        .map_err(|e| e.to_string())?
 }
 #[tauri::command]
-fn discard_database_result(state:State<'_,AppState>,result_id:String)->Result<(),String>{
-    state.disk_results.lock().map_err(|e|e.to_string())?.remove(&result_id);Ok(())
+fn discard_database_result(state: State<'_, AppState>, result_id: String) -> Result<(), String> {
+    state
+        .disk_results
+        .lock()
+        .map_err(|e| e.to_string())?
+        .remove(&result_id);
+    Ok(())
 }
 #[tauri::command]
-async fn export_database_disk(state:State<'_,AppState>,result_id:String,path:String,format:String,job_id:String)->Result<(),String>{
-    let result=state.disk_results.lock().map_err(|e|e.to_string())?.get(&result_id).cloned().ok_or("Database comparison expired. Compare again.")?;
-    let flag=state.start(&job_id)?;
-    let result=tauri::async_runtime::spawn_blocking(move||result.export(&path,&format,&flag)).await.map_err(|e|e.to_string()).and_then(|r|r);
-    state.finish(&job_id);result
+async fn export_database_disk(
+    state: State<'_, AppState>,
+    result_id: String,
+    path: String,
+    format: String,
+    job_id: String,
+) -> Result<(), String> {
+    let result = state
+        .disk_results
+        .lock()
+        .map_err(|e| e.to_string())?
+        .get(&result_id)
+        .cloned()
+        .ok_or("Database comparison expired. Compare again.")?;
+    let flag = state.start(&job_id)?;
+    let result = tauri::async_runtime::spawn_blocking(move || result.export(&path, &format, &flag))
+        .await
+        .map_err(|e| e.to_string())
+        .and_then(|r| r);
+    state.finish(&job_id);
+    result
 }
 #[tauri::command]
-async fn compare_large_text(state:State<'_,AppState>,left:assets::AssetRef,right:assets::AssetRef,job_id:String)->Result<LargeTextResponse,String>{
-    let flag=state.start(&job_id)?;
-    let worker_flag=flag.clone();
-    let built=tauri::async_runtime::spawn_blocking(move||large_text::compare(&left,&right,&worker_flag)).await.map_err(|e|e.to_string()).and_then(|r|r);
-    let result=(||{
-        let built=built?;
-        if flag.load(Ordering::Relaxed){return Err("Comparison cancelled.".into())}
-        let summary=built.summary.clone();
-        let result_id=job_id.clone();
-        state.line_results.lock().map_err(|e|e.to_string())?.insert(result_id.clone(),Arc::new(built));
-        Ok(LargeTextResponse{result_id,summary})
+async fn compare_large_text(
+    state: State<'_, AppState>,
+    left: assets::AssetRef,
+    right: assets::AssetRef,
+    job_id: String,
+) -> Result<LargeTextResponse, String> {
+    let flag = state.start(&job_id)?;
+    let worker_flag = flag.clone();
+    let built = tauri::async_runtime::spawn_blocking(move || {
+        large_text::compare(&left, &right, &worker_flag)
+    })
+    .await
+    .map_err(|e| e.to_string())
+    .and_then(|r| r);
+    let result = (|| {
+        let built = built?;
+        if flag.load(Ordering::Relaxed) {
+            return Err("Comparison cancelled.".into());
+        }
+        let summary = built.summary.clone();
+        let result_id = job_id.clone();
+        state
+            .line_results
+            .lock()
+            .map_err(|e| e.to_string())?
+            .insert(result_id.clone(), Arc::new(built));
+        Ok(LargeTextResponse { result_id, summary })
     })();
-    state.finish(&job_id);result
+    state.finish(&job_id);
+    result
 }
 #[tauri::command]
-async fn large_text_page(state:State<'_,AppState>,result_id:String,offset:u64,limit:u32,filter:String)->Result<large_text::Page,String>{
-    let result=state.line_results.lock().map_err(|e|e.to_string())?.get(&result_id).cloned().ok_or("Large text comparison expired. Compare again.")?;
-    tauri::async_runtime::spawn_blocking(move||result.page(offset,limit,&filter)).await.map_err(|e|e.to_string())?
+async fn large_text_page(
+    state: State<'_, AppState>,
+    result_id: String,
+    offset: u64,
+    limit: u32,
+    filter: String,
+) -> Result<large_text::Page, String> {
+    let result = state
+        .line_results
+        .lock()
+        .map_err(|e| e.to_string())?
+        .get(&result_id)
+        .cloned()
+        .ok_or("Large text comparison expired. Compare again.")?;
+    tauri::async_runtime::spawn_blocking(move || result.page(offset, limit, &filter))
+        .await
+        .map_err(|e| e.to_string())?
 }
 #[tauri::command]
-async fn large_text_line(state:State<'_,AppState>,result_id:String,number:u64)->Result<large_text::LinePair,String>{
-    let result=state.line_results.lock().map_err(|e|e.to_string())?.get(&result_id).cloned().ok_or("Large text comparison expired. Compare again.")?;
-    tauri::async_runtime::spawn_blocking(move||result.line(number)).await.map_err(|e|e.to_string())?
+async fn large_text_line(
+    state: State<'_, AppState>,
+    result_id: String,
+    number: u64,
+) -> Result<large_text::LinePair, String> {
+    let result = state
+        .line_results
+        .lock()
+        .map_err(|e| e.to_string())?
+        .get(&result_id)
+        .cloned()
+        .ok_or("Large text comparison expired. Compare again.")?;
+    tauri::async_runtime::spawn_blocking(move || result.line(number))
+        .await
+        .map_err(|e| e.to_string())?
 }
 #[tauri::command]
-fn discard_large_text_result(state:State<'_,AppState>,result_id:String)->Result<(),String>{
-    state.line_results.lock().map_err(|e|e.to_string())?.remove(&result_id);Ok(())
+fn discard_large_text_result(state: State<'_, AppState>, result_id: String) -> Result<(), String> {
+    state
+        .line_results
+        .lock()
+        .map_err(|e| e.to_string())?
+        .remove(&result_id);
+    Ok(())
 }
 #[tauri::command]
-async fn export_large_text(state:State<'_,AppState>,result_id:String,path:String,job_id:String)->Result<(),String>{
-    let result=state.line_results.lock().map_err(|e|e.to_string())?.get(&result_id).cloned().ok_or("Large text comparison expired. Compare again.")?;
-    let flag=state.start(&job_id)?;
-    let result=tauri::async_runtime::spawn_blocking(move||result.export(&path,&flag)).await.map_err(|e|e.to_string()).and_then(|r|r);
-    state.finish(&job_id);result
+async fn export_large_text(
+    state: State<'_, AppState>,
+    result_id: String,
+    path: String,
+    job_id: String,
+) -> Result<(), String> {
+    let result = state
+        .line_results
+        .lock()
+        .map_err(|e| e.to_string())?
+        .get(&result_id)
+        .cloned()
+        .ok_or("Large text comparison expired. Compare again.")?;
+    let flag = state.start(&job_id)?;
+    let result = tauri::async_runtime::spawn_blocking(move || result.export(&path, &flag))
+        .await
+        .map_err(|e| e.to_string())
+        .and_then(|r| r);
+    state.finish(&job_id);
+    result
 }
 
 #[tauri::command]

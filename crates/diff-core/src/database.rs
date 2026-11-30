@@ -6,11 +6,11 @@ use serde_json::Value as Json;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::AtomicBool;
 
+pub mod disk;
 pub mod mongo_db;
 pub mod mysql_db;
 pub mod postgres_db;
 pub mod sqlite;
-pub mod disk;
 
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -214,14 +214,24 @@ pub fn catalog(request: &DbRequest) -> Result<Vec<String>, String> {
 pub trait DbReader {
     fn schema(&mut self, relation: &str) -> Result<DbSchema, String>;
     fn stream_rows(
-        &mut self, relation:&str, schema:&DbSchema, cancel:&AtomicBool,
-        sink:&mut dyn FnMut(Row)->Result<(),String>,
-    )->Result<(),String>;
+        &mut self,
+        relation: &str,
+        schema: &DbSchema,
+        cancel: &AtomicBool,
+        sink: &mut dyn FnMut(Row) -> Result<(), String>,
+    ) -> Result<(), String>;
     fn rows(
-        &mut self,relation:&str,schema:&DbSchema,keys:&[String],ignore:&[String],cancel:&AtomicBool
-    )->Result<Rows,String>{
-        let mut rows=Rows::new();
-        self.stream_rows(relation,schema,cancel,&mut |row|insert(&mut rows,row,keys,ignore))?;
+        &mut self,
+        relation: &str,
+        schema: &DbSchema,
+        keys: &[String],
+        ignore: &[String],
+        cancel: &AtomicBool,
+    ) -> Result<Rows, String> {
+        let mut rows = Rows::new();
+        self.stream_rows(relation, schema, cancel, &mut |row| {
+            insert(&mut rows, row, keys, ignore)
+        })?;
         Ok(rows)
     }
 }
@@ -298,26 +308,64 @@ pub fn compare_schema(left: &DbSchema, right: &DbSchema) -> Result<Vec<DbDiffere
         })
         .collect())
 }
-pub(crate) fn row_difference(key:String,left:Option<Row>,right:Option<Row>)->Option<DbRowDifference>{
-    let state=status(left.as_ref(),right.as_ref());
-    if state=="same"{return None}
-    let columns:BTreeSet<String>=left.iter().flat_map(|r|r.keys()).chain(right.iter().flat_map(|r|r.keys())).cloned().collect();
-    let columns=columns.into_iter().filter(|c|left.as_ref().and_then(|r|r.get(c))!=right.as_ref().and_then(|r|r.get(c))).collect();
-    Some(DbRowDifference{key,status:state,columns,left,right})
-}
-pub fn compare_rows(a:Rows,b:Rows,flag:&AtomicBool)->Result<(Vec<DbRowDifference>,u64),String>{
-    let mut differences=Vec::new();let mut equal=0;
-    for(key,left,right) in crate::ordered::pairs(a,b){
-        cancelled(flag)?;
-        if let Some(diff)=row_difference(key,left,right){differences.push(diff)}else{equal+=1}
+pub(crate) fn row_difference(
+    key: String,
+    left: Option<Row>,
+    right: Option<Row>,
+) -> Option<DbRowDifference> {
+    let state = status(left.as_ref(), right.as_ref());
+    if state == "same" {
+        return None;
     }
-    Ok((differences,equal))
+    let columns: BTreeSet<String> = left
+        .iter()
+        .flat_map(|r| r.keys())
+        .chain(right.iter().flat_map(|r| r.keys()))
+        .cloned()
+        .collect();
+    let columns = columns
+        .into_iter()
+        .filter(|c| left.as_ref().and_then(|r| r.get(c)) != right.as_ref().and_then(|r| r.get(c)))
+        .collect();
+    Some(DbRowDifference {
+        key,
+        status: state,
+        columns,
+        left,
+        right,
+    })
+}
+pub fn compare_rows(
+    a: Rows,
+    b: Rows,
+    flag: &AtomicBool,
+) -> Result<(Vec<DbRowDifference>, u64), String> {
+    let mut differences = Vec::new();
+    let mut equal = 0;
+    for (key, left, right) in crate::ordered::pairs(a, b) {
+        cancelled(flag)?;
+        if let Some(diff) = row_difference(key, left, right) {
+            differences.push(diff)
+        } else {
+            equal += 1
+        }
+    }
+    Ok((differences, equal))
 }
 struct Prepared {
-    a:Box<dyn DbReader>,b:Box<dyn DbReader>,sa:DbSchema,sb:DbSchema,
-    schema:Vec<DbDifference>,keys:Vec<String>,
+    a: Box<dyn DbReader>,
+    b: Box<dyn DbReader>,
+    sa: DbSchema,
+    sb: DbSchema,
+    schema: Vec<DbDifference>,
+    keys: Vec<String>,
 }
-fn prepare(left:&DbRequest,right:&DbRequest,options:&DbOptions,flag:&AtomicBool)->Result<Prepared,String>{
+fn prepare(
+    left: &DbRequest,
+    right: &DbRequest,
+    options: &DbOptions,
+    flag: &AtomicBool,
+) -> Result<Prepared, String> {
     cancelled(flag)?;
     if left.profile.engine != right.profile.engine {
         return Err(
@@ -341,7 +389,14 @@ fn prepare(left:&DbRequest,right:&DbRequest,options:&DbOptions,flag:&AtomicBool)
         compare_schema(&sa, &sb)?
     };
     if options.mode == "schema" {
-        return Ok(Prepared{a,b,sa,sb,schema,keys:Vec::new()});
+        return Ok(Prepared {
+            a,
+            b,
+            sa,
+            sb,
+            schema,
+            keys: Vec::new(),
+        });
     }
     let keys = if options.keys.is_empty() {
         if sa.primary_key.is_empty() || sa.primary_key != sb.primary_key {
@@ -365,11 +420,40 @@ fn prepare(left:&DbRequest,right:&DbRequest,options:&DbOptions,flag:&AtomicBool)
     {
         return Err("A comparison key does not exist on both sides.".into());
     }
-    Ok(Prepared{a,b,sa,sb,schema,keys})
+    Ok(Prepared {
+        a,
+        b,
+        sa,
+        sb,
+        schema,
+        keys,
+    })
 }
-pub fn compare(left:DbRequest,right:DbRequest,options:DbOptions,flag:&AtomicBool)->Result<DbResult,String>{
-    let Prepared{mut a,mut b,sa,sb,schema,keys}=prepare(&left,&right,&options,flag)?;
-    if options.mode=="schema"{return Ok(DbResult{schema,rows:vec![],left_rows:0,right_rows:0,equal_rows:0,keys,data_compared:false})}
+pub fn compare(
+    left: DbRequest,
+    right: DbRequest,
+    options: DbOptions,
+    flag: &AtomicBool,
+) -> Result<DbResult, String> {
+    let Prepared {
+        mut a,
+        mut b,
+        sa,
+        sb,
+        schema,
+        keys,
+    } = prepare(&left, &right, &options, flag)?;
+    if options.mode == "schema" {
+        return Ok(DbResult {
+            schema,
+            rows: vec![],
+            left_rows: 0,
+            right_rows: 0,
+            equal_rows: 0,
+            keys,
+            data_compared: false,
+        });
+    }
     let ra = a.rows(&left.relation, &sa, &keys, &options.ignore_columns, flag)?;
     let rb = b.rows(&right.relation, &sb, &keys, &options.ignore_columns, flag)?;
     let left_rows = ra.len() as u64;
@@ -449,13 +533,26 @@ mod live_tests {
             .schema
             .iter()
             .any(|row| row.kind == "index" && row.name == "by_note" && row.status == "leftOnly"));
-        let external=disk::compare_disk(left.clone(),right.clone(),DbOptions::default(),&AtomicBool::new(false)).unwrap();
-        assert_eq!(external.summary.equal_rows,result.equal_rows);
-        assert_eq!(external.summary.differences,result.rows.len() as u64);
-        let page=external.page(0,100,"all","").unwrap();
-        let rows=page.rows.iter().map(|r|external.detail(r.seq).unwrap()).collect::<Vec<_>>();
-        assert_eq!(serde_json::to_value(&rows).unwrap(),serde_json::to_value(&result.rows).unwrap());
-        assert_eq!(external.page(0,100,"leftOnly","").unwrap().total,1);
+        let external = disk::compare_disk(
+            left.clone(),
+            right.clone(),
+            DbOptions::default(),
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        assert_eq!(external.summary.equal_rows, result.equal_rows);
+        assert_eq!(external.summary.differences, result.rows.len() as u64);
+        let page = external.page(0, 100, "all", "").unwrap();
+        let rows = page
+            .rows
+            .iter()
+            .map(|r| external.detail(r.seq).unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            serde_json::to_value(&rows).unwrap(),
+            serde_json::to_value(&result.rows).unwrap()
+        );
+        assert_eq!(external.page(0, 100, "leftOnly", "").unwrap().total, 1);
         let mut opts = DbOptions::default();
         opts.ignore_columns = vec!["note".into()];
         let result = compare(left, right, opts, &AtomicBool::new(false)).unwrap();
