@@ -10,7 +10,7 @@
 
 **Diff EX is an offline desktop comparison and merge tool for Windows, macOS and Linux.** It combines an editable two-pane workspace with an independent Rust comparison engine. No account, server, telemetry or file upload is needed.
 
-> **Status: initial development baseline, v0.1.0.** The M0 foundation and the first working M1–M11 feature set is implemented, including database comparison and a standalone CLI/batch runner. This is not a claim that every item in the long-term Beyond Compare replacement plan is complete. See the [roadmap](docs/ROADMAP.md) and [handoff](docs/HANDOFF_2026-11-27.md) for precise status and verification evidence.
+> **Status: public preview v0.1.0-preview.1; M13 editing development.** M0–M12 delivered the first working comparison suite, including database comparison and a standalone CLI/batch runner. The current development branch adds safe binary and table result drafts. This is not a claim that every item in the long-term Beyond Compare replacement plan is complete. See the [roadmap](docs/ROADMAP.md) and [handoff](docs/HANDOFF_2026-11-27.md) for precise status and verification evidence.
 
 ## What works
 
@@ -41,7 +41,9 @@ Choose **Settings → Appearance** for Pure black, Graphite (gray), White, Soft 
 | Images | Decoded raster pixels, side-by-side, weighted overlay, split view, heatmap, per-channel tolerance, unmatched size accounting |
 | Tables | CSV/TSV with encoding and delimiter options; native XLS/XLSX/XLSM/XLSB/ODS worksheet reader; column-name and primary-key alignment, cell details and paging |
 
-These three workspaces are read-only. Binary comparison does not infer edit alignment; image comparison uses decoded first-frame pixels rather than metadata or animations; spreadsheet comparison uses loaded cell values, not formatting, macros or recalculated formulas. Excel/OpenDocument reading requires the desktop app. Browser sessions restore file references, not file handles. No source data is copied into workspace snapshots for these modules.
+Binary comparison does not infer insertion/deletion alignment; image comparison uses decoded first-frame pixels rather than metadata or animations; spreadsheet comparison uses loaded cell values, not formatting, macros or recalculated formulas. Excel/OpenDocument reading requires the desktop app. Browser sessions restore file references, not file handles.
+
+**Editing development (M13):** Choose Edit copy in the binary or table workspace and choose a target side. Binary editing supports length-preserving hex edits and copying the overlapping opposite page, with sparse draft patches and streaming new-file export. The full source BLAKE3 fingerprint and original byte preimages must match; export never overwrites an existing file. Table editing supports cell edits, aligned opposite cell/row merges, append/delete rows and CSV/TSV output with UTF-8 and optional BOM. It uses a detached text-value draft and does not rewrite original workbooks. Both drafts have session undo/redo, dirty indicators and local workspace recovery; undo/redo history itself is not persisted. Table drafts store cell values locally and binary drafts store modified offsets/bytes and the source fingerprint. Whole-file binary scanning is disabled while a draft is active; page comparisons use the draft bytes. Browser table export is a normal download, and native binary editing requires the desktop app.
 
 ## Three-way merge and archives
 
@@ -170,7 +172,7 @@ The tests target merge coordinates/line endings, exact JSON numbers, duplicate k
 
 There are no arbitrary limits on tabs, saved sessions, file counts or file sizes. Text editing and exact text comparison still load content into memory; directory hashing streams file bytes. Large-file paging and a fully interruptible text-diff engine are future work. Synchronization is atomic per file, not a transaction over an entire directory tree. See the format document for preserved metadata and recovery behavior.
 
-Binary/image/spreadsheet comparison, three-way merge, archive/remote/Git integrations, office documents, databases and a CLI remain planned.
+Remaining scope includes variable-length binary edits, native workbook write-back/formatting, YAML/XML node write-back, directory three-way merge, disk-backed large-data comparison, remote/database synchronization, and signed updates. See the roadmap for details.
 
 ## License
 

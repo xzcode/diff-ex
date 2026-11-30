@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — M13 editing
+
+- Native length-preserving binary copy editing with full source fingerprint and atomic no-overwrite export.
+- Detached table cell/row editing, keyed merges, add/delete rows, undo/redo, UTF-8 CSV/TSV export and local draft recovery.
+- Twelve-language editing controls and regression coverage.
+
 ## 0.1.0-preview.1 — first public preview
 
 - Offline text/code, recursive folder, JSON/YAML/XML, binary, raster image and CSV/Excel comparisons.

@@ -1,0 +1,11 @@
+# M13 editing baseline handoff
+
+Base: 110b172d4afbac31565a9c908ce02d2aff4b844f (public preview verified).
+
+- Rust binary_edit: full BLAKE3 fingerprint, sparse unique ordered preimage patches, cancellation, streaming output, no overwrite, no source mutation. Tauri commands fingerprint_binary_asset and export_binary_copy.
+- Binary workspace: choose target side, edit byte, copy overlapping page, undo/redo, draft restoration, export new file. No whole-file draft statistics; original scan disabled during editing. Native only.
+- Table workspace: detach one side as text values, match actual worksheet coordinates and aligned rows/columns; edit cell, copy opposite cell or row, append unmatched source row when all target columns map, add/delete rows, undo/redo, export UTF-8 CSV/TSV (optional BOM). Explicit formula-like warning. Browser supports real download and restored detached drafts. Workbook formatting/formulas/sheet offsets are not serialized; no XLSX writeback. Native export refuses existing target files. 
+- Optional persisted draft fields are compatible with workspace v1. Dirty flags participate in close confirmations; source changes require discard confirmation. Draft content persists, undo/redo history does not. 497 UI keys in all 12 locales.
+- Local TypeScript and 57 frontend tests passed; CI verifies native core, Tauri command check, all previous integration fixtures and Chromium table editing/export smoke. Do not claim native desktop UI acceptance or public release until actually observed.
+
+Remaining scope: variable-length editing, binary range alignment, table column operations/real workbook roundtrip, YAML/XML node edits, archive members and full M14/M15 performance/sync/update work. Memory scales with patch count and loaded table rows.

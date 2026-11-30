@@ -170,3 +170,7 @@ JSON 的数组顺序和字符串值大小写规则同样用于 YAML 数据。
 目录文件哈希和同步复制按块读取，但目录列表、计划快照、文本原文、Monaco 模型、结构树、规范结果以及工作区 JSON 均可能常驻内存。虚拟滚动不等于数据本身分页。特别大的文本和结构文件尚未采用分页或内存映射；不应据此宣称任意大小文件都能精确编辑。
 
 首版尚未实现图片/二进制/表格/压缩包/远程/Git/数据库/Office 文档比较、三方合并、CLI、任务暂停和完整跨进程工作区协调。当前进程锁不是跨应用实例锁；避免同时运行多个实例编辑同一工作区数据目录。
+
+## M13 detached editing drafts
+
+Binary draft export preserves file length, reads a verified regular source in 1 MiB chunks, checks sorted unique byte offsets and preimages, verifies the complete original BLAKE3 fingerprint and metadata, then publishes a same-directory temporary output with persist_noclobber. Any existing destination (including hardlink, symlink or source) is refused. No in-place edit, insertion/deletion, sparse-file hole preservation or source metadata cloning is promised. The source hash is required before entering native edit mode. The draft and source reference are local workspace data; history is session-only. Table drafts copy loaded text values and maintain worksheet coordinates for comparison; export is UTF-8 delimited data with optional BOM, CRLF record boundaries and exact quoted embedded line endings, not a workbook roundtrip. Empty or missing workbook cells become textual empty fields. Explicit formula-like-value warning does not silently change values. Native table export requests a new file with no expected destination fingerprint, so existing paths are refused. Browser downloads are subject to browser naming/overwrite behavior. Drafts persist locally and source changes prompt for discard.
