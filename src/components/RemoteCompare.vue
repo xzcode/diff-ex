@@ -93,5 +93,5 @@ onBeforeUnmount(()=>{alive=false;stop();secrets.value={left:'',right:''}})
   </section>
 </template>
 <style scoped>
-.remote-sources{max-height:58%;overflow:auto}.ssh-fields{display:grid;grid-template-columns:minmax(0,1fr) 95px;gap:8px}.ssh-fields.user-auth{grid-template-columns:minmax(0,1fr) minmax(100px,.7fr)}.spacer{flex:1}
+.remote-sources{max-height:50%;flex:0 1 auto;min-height:80px}.ssh-fields{display:grid;grid-template-columns:minmax(0,1fr) 95px;gap:8px}.ssh-fields.user-auth{grid-template-columns:minmax(0,1fr) minmax(100px,.7fr)}.spacer{flex:1}
 </style>
