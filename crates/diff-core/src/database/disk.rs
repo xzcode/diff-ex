@@ -286,7 +286,7 @@ impl DiskResult {
             return Err("Invalid result page request.".into());
         }
         let conn = open_read(&self.dir)?;
-        let offset=i64::try_from(offset).map_err(err)?;
+        let offset = i64::try_from(offset).map_err(err)?;
         let q = query.to_lowercase();
         let total = if status == "all" && q.is_empty() {
             self.summary.differences
@@ -300,7 +300,7 @@ impl DiskResult {
         while let Some(row) = raw.next().map_err(err)? {
             let columns: String = row.get(3).map_err(err)?;
             rows.push(DiskRowSummary {
-                seq: u64::try_from(row.get::<_,i64>(0).map_err(err)?).map_err(err)?,
+                seq: u64::try_from(row.get::<_, i64>(0).map_err(err)?).map_err(err)?,
                 key: row.get(1).map_err(err)?,
                 status: row.get(2).map_err(err)?,
                 columns: serde_json::from_str(&columns).map_err(err)?,

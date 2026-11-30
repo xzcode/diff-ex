@@ -227,7 +227,7 @@ fn read_row(rows: &mut rusqlite::Rows<'_>) -> Result<Option<(u64, String, String
         .map_err(err)?
         .map(|r| {
             Ok((
-                u64::try_from(r.get::<_,i64>(0).map_err(err)?).map_err(err)?,
+                u64::try_from(r.get::<_, i64>(0).map_err(err)?).map_err(err)?,
                 r.get(1).map_err(err)?,
                 r.get(2).map_err(err)?,
             ))
@@ -356,7 +356,9 @@ impl ResultIndex {
         };
         let conn = open_read(&self.dir)?;
         let mut stmt=conn.prepare(if filter=="all"{"SELECT payload FROM results WHERE number>?3 AND ?1='all' ORDER BY number LIMIT ?2"}else{"SELECT payload FROM results WHERE (?1='changed' AND status!='same') OR status=?1 ORDER BY number LIMIT ?2 OFFSET ?3"}).map_err(err)?;
-        let mut rows = stmt.query(params![filter, limit, i64::try_from(offset).map_err(err)?]).map_err(err)?;
+        let mut rows = stmt
+            .query(params![filter, limit, i64::try_from(offset).map_err(err)?])
+            .map_err(err)?;
         let mut result = Vec::new();
         while let Some(row) = rows.next().map_err(err)? {
             let data: String = row.get(0).map_err(err)?;

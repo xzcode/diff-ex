@@ -21,12 +21,14 @@ struct AppState {
     open_requests: Mutex<Vec<Vec<String>>>,
     disk_results: Mutex<HashMap<String, Arc<database::disk::DiskResult>>>,
     line_results: Mutex<HashMap<String, Arc<large_text::ResultIndex>>>,
-    shutting_down:AtomicBool,
+    shutting_down: AtomicBool,
 }
 impl AppState {
     fn start(&self, id: &str) -> Result<Arc<AtomicBool>, String> {
         let mut jobs = self.jobs.lock().map_err(|e| e.to_string())?;
-        if self.shutting_down.load(Ordering::Acquire){return Err("Application is closing.".into())}
+        if self.shutting_down.load(Ordering::Acquire) {
+            return Err("Application is closing.".into());
+        }
         if jobs.contains_key(id) {
             return Err("A job with this identifier is already running".into());
         }
@@ -34,11 +36,19 @@ impl AppState {
         jobs.insert(id.into(), flag.clone());
         Ok(flag)
     }
-    fn close_indexes(&self){
-        self.shutting_down.store(true,Ordering::Release);
-        if let Ok(jobs)=self.jobs.lock(){for flag in jobs.values(){flag.store(true,Ordering::Relaxed);}}
-        if let Ok(mut results)=self.disk_results.lock(){results.clear();}
-        if let Ok(mut results)=self.line_results.lock(){results.clear();}
+    fn close_indexes(&self) {
+        self.shutting_down.store(true, Ordering::Release);
+        if let Ok(jobs) = self.jobs.lock() {
+            for flag in jobs.values() {
+                flag.store(true, Ordering::Relaxed);
+            }
+        }
+        if let Ok(mut results) = self.disk_results.lock() {
+            results.clear();
+        }
+        if let Ok(mut results) = self.line_results.lock() {
+            results.clear();
+        }
     }
     fn finish(&self, id: &str) {
         if let Ok(mut jobs) = self.jobs.lock() {
@@ -84,9 +94,11 @@ async fn compare_database_disk(
         }
         let summary = built.summary.clone();
         let result_id = job_id.clone();
-        let mut results=state.disk_results.lock().map_err(|e|e.to_string())?;
-        if state.shutting_down.load(Ordering::Acquire)||flag.load(Ordering::Relaxed){return Err("Comparison cancelled.".into())}
-        results.insert(result_id.clone(),Arc::new(built));
+        let mut results = state.disk_results.lock().map_err(|e| e.to_string())?;
+        if state.shutting_down.load(Ordering::Acquire) || flag.load(Ordering::Relaxed) {
+            return Err("Comparison cancelled.".into());
+        }
+        results.insert(result_id.clone(), Arc::new(built));
         Ok(DiskDatabaseResponse { result_id, summary })
     })();
     state.finish(&job_id);
@@ -183,9 +195,11 @@ async fn compare_large_text(
         }
         let summary = built.summary.clone();
         let result_id = job_id.clone();
-        let mut results=state.line_results.lock().map_err(|e|e.to_string())?;
-        if state.shutting_down.load(Ordering::Acquire)||flag.load(Ordering::Relaxed){return Err("Comparison cancelled.".into())}
-        results.insert(result_id.clone(),Arc::new(built));
+        let mut results = state.line_results.lock().map_err(|e| e.to_string())?;
+        if state.shutting_down.load(Ordering::Acquire) || flag.load(Ordering::Relaxed) {
+            return Err("Comparison cancelled.".into());
+        }
+        results.insert(result_id.clone(), Arc::new(built));
         Ok(LargeTextResponse { result_id, summary })
     })();
     state.finish(&job_id);
@@ -822,7 +836,11 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("Unable to start Diff EX")
         .run(|app, event| {
-            if matches!(&event,tauri::RunEvent::Exit){if let Some(state)=app.try_state::<AppState>(){state.close_indexes();}}
+            if matches!(&event, tauri::RunEvent::Exit) {
+                if let Some(state) = app.try_state::<AppState>() {
+                    state.close_indexes();
+                }
+            }
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Opened { urls, .. } = event {
                 let paths = urls

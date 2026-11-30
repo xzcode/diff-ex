@@ -1,7 +1,8 @@
 use diff_ex_core::{
+    assets,
     batch::{self, BatchManifest, BatchTask},
+    large_text,
     structured::StructuredFormat,
-    assets,large_text,
 };
 use std::io::{self, Write};
 use std::path::Path;
@@ -34,21 +35,40 @@ fn run() -> Result<i32, String> {
         println!("diff-ex-cli {}", env!("CARGO_PKG_VERSION"));
         return Ok(0);
     }
-    if command=="large-text"{
-        let left=args.next().ok_or("Missing left source")?;
-        let right=args.next().ok_or("Missing right source")?;
-        let output=match args.next(){
-            None=>None,
-            Some(arg) if arg=="--output"=>Some(args.next().ok_or("Missing report path")?),
-            Some(arg)=>return Err(format!("Unknown large-text option: {arg}"))
+    if command == "large-text" {
+        let left = args.next().ok_or("Missing left source")?;
+        let right = args.next().ok_or("Missing right source")?;
+        let output = match args.next() {
+            None => None,
+            Some(arg) if arg == "--output" => Some(args.next().ok_or("Missing report path")?),
+            Some(arg) => return Err(format!("Unknown large-text option: {arg}")),
         };
-        if args.next().is_some(){return Err("Unexpected large-text argument.".into())}
-        let flag=AtomicBool::new(false);
-        let index=large_text::compare(&assets::inspect_asset(&left)?,&assets::inspect_asset(&right)?,&flag)?;
-        let code=if index.summary.changed==0&&index.summary.left_only==0&&index.summary.right_only==0{0}else{1};
-        if let Some(path)=output{index.export(&path,&flag)?;}
-        else{println!("{}",serde_json::to_string_pretty(&index.summary).map_err(error)?);}
-        return Ok(code)
+        if args.next().is_some() {
+            return Err("Unexpected large-text argument.".into());
+        }
+        let flag = AtomicBool::new(false);
+        let index = large_text::compare(
+            &assets::inspect_asset(&left)?,
+            &assets::inspect_asset(&right)?,
+            &flag,
+        )?;
+        let code = if index.summary.changed == 0
+            && index.summary.left_only == 0
+            && index.summary.right_only == 0
+        {
+            0
+        } else {
+            1
+        };
+        if let Some(path) = output {
+            index.export(&path, &flag)?;
+        } else {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&index.summary).map_err(error)?
+            );
+        }
+        return Ok(code);
     }
     let mut manifest = match command.as_str() {
         "compare" => {
