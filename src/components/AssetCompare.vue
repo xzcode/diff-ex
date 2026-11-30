@@ -7,6 +7,7 @@ import {isDesktop,confirmAction,activeSyncJobs} from '../lib/bridge'
 import {translate} from '../lib/i18n'
 import {defaultAssetSettings} from '../lib/workspace'
 import BinaryCompare from './BinaryCompare.vue'
+import LargeTextCompare from './LargeTextCompare.vue'
 import ImageCompare from './ImageCompare.vue'
 import TableCompare from './TableCompare.vue'
 import ArchiveCompare from './ArchiveCompare.vue'
@@ -75,6 +76,7 @@ onBeforeUnmount(()=>{alive=false;browserFiles.value={}})
     </div>
     <div v-if="sourceError" class="error-banner" role="alert"><span>{{ sourceError }}</span><button @click="sourceError=''"><X :size="15"/></button></div>
     <BinaryCompare v-if="session.kind==='binary'" :left="left" :right="right" :language="language" :settings="settings" @update-settings="emit('update-settings',$event)"/>
+    <LargeTextCompare v-else-if="session.kind==='largeText'" :left="left" :right="right" :language="language"/>
     <ImageCompare v-else-if="session.kind==='image'" :left="left" :right="right" :language="language" :settings="settings" @update-settings="emit('update-settings',$event)"/>
     <ArchiveCompare v-else-if="session.kind==='archive'" :left="left" :right="right" :language="language"/>
     <DocumentCompare v-else-if="session.kind==='document'" :left="left" :right="right" :language="language" @open-pair="(left,right,title)=>emit('open-pair',left,right,title)"/>

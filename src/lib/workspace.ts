@@ -108,7 +108,7 @@ function validMerge(value: unknown): boolean {
 function validSession(v: unknown): v is CompareSession {
   if (!v || typeof v !== 'object') return false
   const s = v as CompareSession
-  return typeof s.id === 'string' && typeof s.title === 'string' && ['text', 'folder', 'structured', 'binary', 'image', 'table','merge','archive','git','remote','document','database','batch'].includes(s.kind) &&
+  return typeof s.id === 'string' && typeof s.title === 'string' && ['text', 'folder', 'structured', 'binary', 'image', 'table','merge','archive','git','remote','document','database','batch','largeText'].includes(s.kind) &&
     (s.kind!=='database'||(!!s.dbSources&&validDbSource(s.dbSources.left)&&validDbSource(s.dbSources.right)&&validDbOptions(s.dbOptions))) &&
     (s.kind!=='batch'||(Array.isArray(s.batchItems)&&s.batchItems.every(validBatchItem)&&new Set(s.batchItems.map(v=>v.id)).size===s.batchItems.length)) &&
     (s.kind !== 'git' || (!!s.gitSources && validGitSource(s.gitSources.left) && validGitSource(s.gitSources.right))) &&

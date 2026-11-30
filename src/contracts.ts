@@ -1,5 +1,5 @@
 export type Side = 'left' | 'right'
-export type CompareKind = 'text' | 'folder' | 'structured' | 'binary' | 'image' | 'table' | 'merge' | 'archive' | 'git' | 'remote' | 'document' | 'database' | 'batch'
+export type CompareKind = 'text' | 'folder' | 'structured' | 'binary' | 'image' | 'table' | 'merge' | 'archive' | 'git' | 'remote' | 'document' | 'database' | 'batch' | 'largeText'
 export type Theme = 'dark' | 'black' | 'gray' | 'white' | 'light'
 export type Language = 'en' | 'zh-CN' | 'zh-TW' | 'ja' | 'ko' | 'de' | 'fr' | 'es' | 'pt-BR' | 'ru' | 'ms' | 'id'
 export type Locale = 'system' | Language
@@ -180,6 +180,14 @@ export type DbRow=Record<string,DbValue>
 export interface DbDifference {kind:string;name:string;status:'same'|'different'|'leftOnly'|'rightOnly';left:string|null;right:string|null}
 export interface DbRowDifference {key:string;status:'different'|'leftOnly'|'rightOnly';columns:string[];left:DbRow|null;right:DbRow|null}
 export interface DbResult {schema:DbDifference[];rows:DbRowDifference[];leftRows:number;rightRows:number;equalRows:number;keys:string[];dataCompared:boolean}
+export interface DbDiskSummary {schema:DbDifference[];leftRows:number;rightRows:number;equalRows:number;differences:number;keys:string[];dataCompared:boolean}
+export interface DbDiskResponse {resultId:string;summary:DbDiskSummary}
+export interface DbDiskPage {total:number;rows:DbRowDifference[]}
+export interface LargeLine {offset:number;bytes:number;preview:string;truncated:boolean;ending:'lf'|'crlf'|'none'}
+export interface LargeLinePair {line:number;status:'same'|'different'|'leftOnly'|'rightOnly';left:LargeLine|null;right:LargeLine|null}
+export interface LargeTextSummary {leftLines:number;rightLines:number;equalLines:number;changed:number;leftOnly:number;rightOnly:number;leftBytes:number;rightBytes:number;leftFingerprint:string;rightFingerprint:string}
+export interface LargeTextResponse {resultId:string;summary:LargeTextSummary}
+export interface LargeTextPage {total:number;rows:LargeLinePair[]}
 export interface BatchItem {id:string;kind:'text'|'structured'|'binary'|'folder'|'archive'|'document'|'git';left:string;right:string;format?:'json'|'yaml'|'xml';leftRevision?:string;rightRevision?:string;encoding?:string;textOptions?:Partial<TextOptions>;structuredOptions?:Partial<StructuredOptions>;directoryOptions?:Partial<DirectoryOptions>}
 export interface CompareSession {
   dbSources?: Record<Side,DbSource>
