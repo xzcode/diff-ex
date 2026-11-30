@@ -28,9 +28,10 @@ export function overlayBytes(raw:Uint8Array,offset:number,patches:BytePatch[]):U
 }
 export const cell=(value:string):TableCell=>({kind:'string',value})
 export function detachTable(sheet:TableSheet):TableSheet{
-  return {rowStart:0,colStart:0,rows:sheet.rows.map(r=>r.map(c=>cell(c?.value??'')))}
+  return {rowStart:sheet.rowStart,colStart:sheet.colStart,rows:sheet.rows.map(r=>r.map(c=>cell(c?.value??'')))}
 }
 export function editCell(sheet:TableSheet,row:number,column:number,value:string):TableSheet{
+  row-=sheet.rowStart;column-=sheet.colStart
   if(!Number.isSafeInteger(row)||row<0||row>=sheet.rows.length||!Number.isSafeInteger(column)||column<0||column>=tableWidth(sheet)||value.includes('\0'))throw Error('Invalid table cell.')
   const rows=sheet.rows.slice(),next=rows[row].slice()
   while(next.length<=column)next.push(cell(''))
@@ -41,6 +42,7 @@ export function appendRow(sheet:TableSheet):TableSheet{
   return {...sheet,rows:[...sheet.rows,Array.from({length:Math.max(1,tableWidth(sheet))},()=>cell(''))]}
 }
 export function removeRow(sheet:TableSheet,row:number,header:boolean):TableSheet{
+  row-=sheet.rowStart
   if(row<Number(header)||row>=sheet.rows.length||!Number.isSafeInteger(row))throw Error('Choose a data row to remove.')
   return {...sheet,rows:sheet.rows.filter((_,i)=>i!==row)}
 }
@@ -55,19 +57,23 @@ export function mergeRow(sheet:TableSheet,source:TableSheet,row:RowPair,columns:
   if(!mapped.length)throw Error('No matching columns.')
   if(dest===null&&columns.some(c=>c[side]!==null&&c[other]===null))throw Error('The new row has unmapped target columns.')
   const next=dest===null?appendRow(sheet):sheet
-  const target=dest===null?next.rows.length-1:dest
-  let current=next
+  const target=dest===null?next.rows.length-1:dest-next.rowStart
+  if(target<0||target>=next.rows.length)throw Error('Invalid target row.')
+  const rows=next.rows.slice(),cells=rows[target].slice()
   for(const c of mapped){
-    const v=getCell(source,src,c[other])
-    if(v!==null)current=editCell(current,target,c[side]!,v.value)
+    const column=c[side]!-next.colStart,v=getCell(source,src,c[other])
+    if(v===null)continue
+    if(column<0||column>=tableWidth(next)||v.value.includes('\0'))throw Error('Invalid mapped cell.')
+    while(cells.length<=column)cells.push(cell(''))
+    cells[column]=cell(v.value)
   }
-  return current
+  rows[target]=cells;return {...next,rows}
 }
 export function serializeTable(sheet:TableSheet,delimiter:string):string{
   if(![',','\t',';','|'].includes(delimiter))throw Error('Invalid output delimiter.')
   const quote=(v:string)=>{if(v.includes('\0'))throw Error('Table contains NUL characters.');return v.includes(delimiter)||/["\r\n]/.test(v)||v===''?'"'+v.replaceAll('"','""')+'"':v}
   // Empty fields are quoted, so a single empty cell is not an empty file.
-  return sheet.rows.map(r=>r.map(c=>quote(c?.value??'')).join(delimiter)).join('\r\n')+(sheet.rows.length?'\r\n':'')
+  return sheet.rows.map(r=>(r.length?r:[cell('')]).map(c=>quote(c?.value??'')).join(delimiter)).join('\r\n')+(sheet.rows.length?'\r\n':'')
 }
 export function formulaLike(sheet:TableSheet):boolean{
   return sheet.rows.some(r=>r.some(c=>!!c&&/^[\s\u0000-\u001f]*[=+\-@]/.test(c.value)))

@@ -113,7 +113,7 @@ async function exportCopy(){
   const d=draft.value;if(!d||!matches.value||editBusy.value||displayPages.value.error)return
   editBusy.value=true;activeSyncJobs.value++;editError.value='';exportNotice.value=''
   try{
-    const name=d.source.name.replace(/(\\.[^.]+)?$/,(suffix)=>'-edited'+suffix)
+    const name=d.source.name.replace(/\.[^.]+$/,'')+'-edited'+(d.source.name.match(/\.[^.]+$/)?.[0]||'.bin')
     const destination=await chooseSavePath(name)
     if(!destination||!alive||draft.value!==d)return
     editJob=crypto.randomUUID()

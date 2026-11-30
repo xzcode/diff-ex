@@ -62,7 +62,7 @@ function validTableDraft(v:unknown):boolean{
   if(v==null)return true
   if(typeof v!=='object'||Array.isArray(v))return false
   const d=v as TableDraft
-  return ['left','right'].includes(d.side)&&typeof d.sourceName==='string'&&typeof d.dirty==='boolean'&&!!d.sheet&&d.sheet.rowStart===0&&d.sheet.colStart===0&&Array.isArray(d.sheet.rows)&&d.sheet.rows.every(row=>Array.isArray(row)&&row.every(c=>c!==null&&typeof c==='object'&&typeof c.value==='string'&&c.kind==='string'))
+  return ['left','right'].includes(d.side)&&typeof d.sourceName==='string'&&typeof d.dirty==='boolean'&&!!d.sheet&&Number.isSafeInteger(d.sheet.rowStart)&&d.sheet.rowStart>=0&&Number.isSafeInteger(d.sheet.colStart)&&d.sheet.colStart>=0&&Array.isArray(d.sheet.rows)&&d.sheet.rows.every(row=>Array.isArray(row)&&row.every(c=>c!==null&&typeof c==='object'&&typeof c.value==='string'&&c.kind==='string'))
 }
 function validAssetSettings(value: unknown): boolean {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
