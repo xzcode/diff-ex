@@ -22,8 +22,6 @@ struct AppState {
     disk_results: Mutex<HashMap<String, Arc<database::disk::DiskResult>>>,
     line_results: Mutex<HashMap<String, Arc<large_text::ResultIndex>>>,
     shutting_down: AtomicBool,
-    sqlite_plans: Mutex<HashMap<String, database::sync_copy::Plan>>,
-    remote_plans: Mutex<HashMap<String, remote::copy::Plan>>,
 }
 impl AppState {
     fn start(&self, id: &str) -> Result<Arc<AtomicBool>, String> {
@@ -44,12 +42,6 @@ impl AppState {
             for flag in jobs.values() {
                 flag.store(true, Ordering::Relaxed);
             }
-        }
-        if let Ok(mut plans) = self.sqlite_plans.lock() {
-            plans.clear();
-        }
-        if let Ok(mut plans) = self.remote_plans.lock() {
-            plans.clear();
         }
         if let Ok(mut results) = self.disk_results.lock() {
             results.clear();
@@ -79,211 +71,6 @@ struct LargeTextResponse {
     result_id: String,
     summary: large_text::Summary,
 }
-
-#[derive(serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-struct SqliteCopyPreview {
-    plan_id: String,
-    preview: database::sync_copy::Preview,
-}
-#[derive(serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-struct RemoteCopyPreview {
-    plan_id: String,
-    preview: remote::copy::Preview,
-}
-#[tauri::command]
-async fn preview_sqlite_copy(
-    state: State<'_, AppState>,
-    result_id: String,
-    direction: String,
-    job_id: String,
-) -> Result<SqliteCopyPreview, String> {
-    let comparison = state
-        .disk_results
-        .lock()
-        .map_err(|e| e.to_string())?
-        .get(&result_id)
-        .cloned()
-        .ok_or("Database comparison expired. Compare again.")?;
-    let flag = state.start(&job_id)?;
-    let f = flag.clone();
-    let built = tauri::async_runtime::spawn_blocking(move || {
-        database::sync_copy::prepare(comparison, &direction, &f)
-    })
-    .await
-    .map_err(|e| e.to_string())
-    .and_then(|r| r);
-    let response = (|| {
-        let plan = built?;
-        let mut plans = state.sqlite_plans.lock().map_err(|e| e.to_string())?;
-        if flag.load(Ordering::Relaxed) || state.shutting_down.load(Ordering::Acquire) {
-            return Err("Cancelled.".into());
-        }
-        let preview = plan.preview.clone();
-        plans.insert(job_id.clone(), plan);
-        Ok(SqliteCopyPreview {
-            plan_id: job_id.clone(),
-            preview,
-        })
-    })();
-    state.finish(&job_id);
-    response
-}
-#[tauri::command]
-fn discard_sqlite_copy(state: State<'_, AppState>, plan_id: String) -> Result<(), String> {
-    state
-        .sqlite_plans
-        .lock()
-        .map_err(|e| e.to_string())?
-        .remove(&plan_id);
-    Ok(())
-}
-#[tauri::command]
-async fn execute_sqlite_copy(
-    state: State<'_, AppState>,
-    plan_id: String,
-    destination: String,
-    job_id: String,
-) -> Result<database::sync_copy::Preview, String> {
-    let plan = state
-        .sqlite_plans
-        .lock()
-        .map_err(|e| e.to_string())?
-        .remove(&plan_id)
-        .ok_or("Synchronization preview expired. Create a new preview.")?;
-    let flag = state.start(&job_id)?;
-    let response = tauri::async_runtime::spawn_blocking(move || {
-        database::sync_copy::execute(plan, &destination, &flag)
-    })
-    .await
-    .map_err(|e| e.to_string())
-    .and_then(|r| r);
-    state.finish(&job_id);
-    response
-}
-#[tauri::command]
-async fn preview_remote_copy(
-    state: State<'_, AppState>,
-    source: remote::RemoteRequest,
-    target: remote::RemoteRequest,
-    relative: String,
-    fingerprint: String,
-    job_id: String,
-) -> Result<RemoteCopyPreview, String> {
-    let flag = state.start(&job_id)?;
-    let f = flag.clone();
-    let built = tauri::async_runtime::spawn_blocking(move || {
-        remote::copy::prepare(source, target, &relative, &fingerprint, &f)
-    })
-    .await
-    .map_err(|e| e.to_string())
-    .and_then(|r| r);
-    let response = (|| {
-        let plan = built?;
-        let mut plans = state.remote_plans.lock().map_err(|e| e.to_string())?;
-        if flag.load(Ordering::Relaxed) || state.shutting_down.load(Ordering::Acquire) {
-            return Err("Cancelled.".into());
-        }
-        let preview = plan.preview.clone();
-        plans.insert(job_id.clone(), plan);
-        Ok(RemoteCopyPreview {
-            plan_id: job_id.clone(),
-            preview,
-        })
-    })();
-    state.finish(&job_id);
-    response
-}
-#[tauri::command]
-fn discard_remote_copy(state: State<'_, AppState>, plan_id: String) -> Result<(), String> {
-    state
-        .remote_plans
-        .lock()
-        .map_err(|e| e.to_string())?
-        .remove(&plan_id);
-    Ok(())
-}
-#[tauri::command]
-async fn execute_remote_copy(
-    state: State<'_, AppState>,
-    plan_id: String,
-    source_secret: Option<String>,
-    target_secret: Option<String>,
-    job_id: String,
-) -> Result<remote::copy::Preview, String> {
-    let plan = state
-        .remote_plans
-        .lock()
-        .map_err(|e| e.to_string())?
-        .remove(&plan_id)
-        .ok_or("Copy preview expired. Create a new preview.")?;
-    let flag = state.start(&job_id)?;
-    let response = tauri::async_runtime::spawn_blocking(move || {
-        remote::copy::execute(plan, source_secret, target_secret, &flag)
-    })
-    .await
-    .map_err(|e| e.to_string())
-    .and_then(|r| r);
-    state.finish(&job_id);
-    response
-}
-
-fn build_version() -> &'static str {
-    option_env!("DIFF_EX_RELEASE_TAG").unwrap_or(env!("CARGO_PKG_VERSION"))
-}
-#[tauri::command]
-fn current_build_version() -> String {
-    build_version().into()
-}
-#[tauri::command]
-async fn check_release(
-    include_preview: bool,
-) -> Result<diff_ex_core::releases::UpdateInfo, String> {
-    // Explicit user action only: fixed HTTPS endpoint, no credentials,
-    // workspace contents, identifiers or telemetry; never install binaries.
-    let client = reqwest::Client::builder()
-        .https_only(true)
-        .redirect(reqwest::redirect::Policy::none())
-        .timeout(std::time::Duration::from_secs(20))
-        .user_agent("Diff-EX-release-check")
-        .build()
-        .map_err(|e| e.to_string())?;
-    let response = client
-        .get("https://api.github.com/repos/xzcode/diff-ex/releases?per_page=30")
-        .header("Accept", "application/vnd.github+json")
-        .send()
-        .await
-        .map_err(|e| e.to_string())?
-        .error_for_status()
-        .map_err(|e| e.to_string())?;
-    // Bound only this untrusted metadata response, not comparison files.
-    let mut response = response;
-    let mut bytes = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
-        if bytes.len().saturating_add(chunk.len()) > 8 * 1024 * 1024 {
-            return Err("Release metadata response too large.".into());
-        }
-        bytes.extend_from_slice(&chunk);
-    }
-    let body = std::str::from_utf8(&bytes).map_err(|e| e.to_string())?;
-    diff_ex_core::releases::select(body, build_version(), include_preview)
-}
-#[tauri::command]
-fn open_release_page() -> Result<(), String> {
-    const URL: &str = "https://github.com/xzcode/diff-ex/releases";
-    #[cfg(target_os = "windows")]
-    let result = std::process::Command::new("explorer.exe").arg(URL).spawn();
-    #[cfg(target_os = "macos")]
-    let result = std::process::Command::new("/usr/bin/open").arg(URL).spawn();
-    #[cfg(target_os = "linux")]
-    let result = std::process::Command::new("xdg-open").arg(URL).spawn();
-    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
-    return Err("Open the GitHub release page manually.".into());
-    #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
-    result.map(|_| ()).map_err(|e| e.to_string())
-}
-
 #[tauri::command]
 async fn compare_database_disk(
     state: State<'_, AppState>,
@@ -1002,15 +789,6 @@ pub fn run() {
             load_batch_manifest,
             take_open_requests,
             classify_open_path,
-            preview_sqlite_copy,
-            discard_sqlite_copy,
-            execute_sqlite_copy,
-            preview_remote_copy,
-            discard_remote_copy,
-            execute_remote_copy,
-            current_build_version,
-            check_release,
-            open_release_page,
             compare_database_disk,
             database_disk_page,
             database_disk_detail,

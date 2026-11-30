@@ -136,7 +136,7 @@ pub fn compare_disk(
         .tempdir()
         .map_err(err)?;
     let mut conn = open(&dir)?;
-    conn.execute_batch("CREATE TABLE records(side INTEGER NOT NULL,key TEXT NOT NULL,payload TEXT NOT NULL,PRIMARY KEY(side,key)) WITHOUT ROWID; CREATE TABLE differences(seq INTEGER PRIMARY KEY,full_key TEXT NOT NULL UNIQUE,status TEXT NOT NULL,search TEXT NOT NULL,key_preview TEXT NOT NULL,columns_preview TEXT NOT NULL,truncated INTEGER NOT NULL,payload TEXT NOT NULL);").map_err(err)?;
+    conn.execute_batch("CREATE TABLE records(side INTEGER NOT NULL,key TEXT NOT NULL,payload TEXT NOT NULL,PRIMARY KEY(side,key)) WITHOUT ROWID; CREATE TABLE differences(seq INTEGER PRIMARY KEY,status TEXT NOT NULL,search TEXT NOT NULL,key_preview TEXT NOT NULL,columns_preview TEXT NOT NULL,truncated INTEGER NOT NULL,payload TEXT NOT NULL);").map_err(err)?;
     let mut summary = DiskSummary {
         schema,
         left_rows: 0,
@@ -183,7 +183,7 @@ pub fn compare_disk(
             let mut right_cursor = right_stmt.query([]).map_err(err)?;
             let mut a = next_record(&mut left_cursor)?;
             let mut b = next_record(&mut right_cursor)?;
-            let mut insert=tx.prepare("INSERT INTO differences(full_key,status,search,key_preview,columns_preview,truncated,payload) VALUES(?1,?2,?3,?4,?5,?6,?7)").map_err(err)?;
+            let mut insert=tx.prepare("INSERT INTO differences(status,search,key_preview,columns_preview,truncated,payload) VALUES(?1,?2,?3,?4,?5,?6)").map_err(err)?;
             loop {
                 cancelled(flag)?;
                 let order = match (&a, &b) {
@@ -239,7 +239,6 @@ pub fn compare_disk(
                     }
                     insert
                         .execute(params![
-                            diff.key,
                             diff.status,
                             search,
                             key_preview,
@@ -273,98 +272,6 @@ pub fn compare_disk(
     })
 }
 impl DiskResult {
-    pub(crate) fn sync_sources(&self) -> (DbProfile, DbProfile, String, String, DbOptions) {
-        (
-            self.left.clone(),
-            self.right.clone(),
-            self.left_relation.clone(),
-            self.right_relation.clone(),
-            self.options.clone(),
-        )
-    }
-    pub(crate) fn visit_differences(
-        &self,
-        flag: &AtomicBool,
-        mut visitor: impl FnMut(DbRowDifference) -> Result<(), String>,
-    ) -> Result<(), String> {
-        let conn = open_read(&self.dir)?;
-        let mut stmt = conn
-            .prepare("SELECT payload FROM differences ORDER BY seq")
-            .map_err(err)?;
-        let mut rows = stmt.query([]).map_err(err)?;
-        while let Some(row) = rows.next().map_err(err)? {
-            cancelled(flag)?;
-            let text: String = row.get(0).map_err(err)?;
-            visitor(serde_json::from_str(&text).map_err(err)?)?;
-        }
-        Ok(())
-    }
-    pub(crate) fn verify_retained(
-        &self,
-        after: &Self,
-        direction: &str,
-        flag: &AtomicBool,
-    ) -> Result<(), String> {
-        let a = open_read(&self.dir)?;
-        let b = open_read(&after.dir)?;
-        let mut sa = a
-            .prepare("SELECT payload FROM differences WHERE status=?1 ORDER BY seq")
-            .map_err(err)?;
-        let mut sb = b
-            .prepare("SELECT payload FROM differences ORDER BY seq")
-            .map_err(err)?;
-        let retained = if direction == "leftToRight" {
-            "rightOnly"
-        } else {
-            "leftOnly"
-        };
-        let mut ar = sa.query([retained]).map_err(err)?;
-        let mut br = sb.query([]).map_err(err)?;
-        loop {
-            cancelled(flag)?;
-            match (ar.next().map_err(err)?, br.next().map_err(err)?) {
-                (None, None) => return Ok(()),
-                (Some(l), Some(r)) => {
-                    let expected: DbRowDifference =
-                        serde_json::from_str(&l.get::<_, String>(0).map_err(err)?).map_err(err)?;
-                    let actual: DbRowDifference =
-                        serde_json::from_str(&r.get::<_, String>(0).map_err(err)?).map_err(err)?;
-                    let value = if direction == "leftToRight" {
-                        expected.right
-                    } else {
-                        expected.left
-                    };
-                    if actual.key != expected.key || actual.left.is_some() || actual.right != value
-                    {
-                        return Err("Retained row changed.".into());
-                    }
-                }
-                _ => return Err("Retained row count changed.".into()),
-            }
-        }
-    }
-    pub(crate) fn match_differences(&self, other: &Self, flag: &AtomicBool) -> Result<(), String> {
-        let a = open_read(&self.dir)?;
-        let b = open_read(&other.dir)?;
-        let mut sa = a
-            .prepare("SELECT payload FROM differences ORDER BY seq")
-            .map_err(err)?;
-        let mut sb = b
-            .prepare("SELECT payload FROM differences ORDER BY seq")
-            .map_err(err)?;
-        let mut ar = sa.query([]).map_err(err)?;
-        let mut br = sb.query([]).map_err(err)?;
-        loop {
-            cancelled(flag)?;
-            match (ar.next().map_err(err)?, br.next().map_err(err)?) {
-                (None, None) => return Ok(()),
-                (Some(l), Some(r))
-                    if l.get::<_, String>(0).map_err(err)?
-                        == r.get::<_, String>(0).map_err(err)? => {}
-                _ => return Err("Compared records changed. Create a fresh preview.".into()),
-            }
-        }
-    }
     pub fn page(
         &self,
         offset: u64,

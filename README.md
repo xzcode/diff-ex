@@ -10,7 +10,7 @@
 
 **Diff EX is an offline desktop comparison and merge tool for Windows, macOS and Linux.** It combines an editable two-pane workspace with an independent Rust comparison engine. No account, server, telemetry or file upload is needed.
 
-> **Status: public preview v0.1.0-preview.1; 0.1.1 development.** M0–M12 delivered the first working comparison suite, including database comparison and a standalone CLI/batch runner. M13 editing and M14 disk-backed large-data comparison passed CI and were merged; M15 adds SQLite synchronized copies, SFTP missing-file copy and explicit release checks. These development changes are not part of the first published preview. This is not a claim that every item in the long-term Beyond Compare replacement plan is complete. See the [roadmap](docs/ROADMAP.md) and [handoff](docs/HANDOFF_2026-11-27.md) for precise status and verification evidence.
+> **Status: public preview v0.1.0-preview.1; M14 large-data development.** M0–M12 delivered the first working comparison suite, including database comparison and a standalone CLI/batch runner. M13 editing passed CI and was merged; M14 adds disk-backed record and large-text indexes. These development changes are not part of the published preview. This is not a claim that every item in the long-term Beyond Compare replacement plan is complete. See the [roadmap](docs/ROADMAP.md) and [handoff](docs/HANDOFF_2026-11-27.md) for precise status and verification evidence.
 
 ## What works
 
@@ -58,11 +58,11 @@ Three-way merge is line-based and uses a conservative overlap policy. Directory 
 - SFTP compares local/remote files or directories with content hashes using libssh2. Supports named reusable profiles, password/private-key/agent authentication, mandatory independently verified SHA256 host-key pin, cancellation during scans and detached text inspection. Secrets are transient and never stored in profiles/workspace settings. Links and special entries are not followed. No remote writes or shell commands.
 - DOCX/DOCM reads paragraphs, table cell text, header/footer/notes and package/property structural signatures. PDF reads page text and page geometry/content signatures using lopdf. Extraction warnings are displayed rather than silently classifying unavailable content as equal. Legacy DOC text needs optional local `antiword`; rendered PDF page side-by-side and heatmaps need optional local Poppler `pdftoppm` on PATH. These tools are not included in the installers. Word layout comparison is structural, not a full rendered Word layout engine.
 
-Git/SFTP/document extraction require the desktop app. Detached text copies opened explicitly can be retained by local workspace autosave. Native SSH authentication availability depends on server and agent/key compatibility. These are read-only comparison baselines; Git index-only mode, Git rename alignment, remote overwrite/mirror sync, Word page rendering, OCR and encrypted document support remain future work.
+Git/SFTP/document extraction require the desktop app. Detached text copies opened explicitly can be retained by local workspace autosave. Native SSH authentication availability depends on server and agent/key compatibility. These are read-only comparison baselines; Git index-only mode, Git rename alignment, remote writes/sync, Word page rendering, OCR and encrypted document support remain future work.
 
 ## Databases and automation
 
-- Database comparison: SQLite, MySQL/MariaDB, PostgreSQL and MongoDB. Compare selected tables or collections on two sources of the same engine, column definitions, primary keys, indexes, supported constraint metadata and keyed records. Automatically use matching primary keys (MongoDB: `_id`) or enter composite unique non-null keys. Ignore selected fields, inspect changed records and export JSON or HTML reports. Comparison is read-only; SQLite supports an explicitly created synchronized copy. No in-place database mutation or generated migration SQL. Connections are reusable; passwords are transient. TLS certificate verification is enabled by default for network engines.
+- Database comparison: SQLite, MySQL/MariaDB, PostgreSQL and MongoDB. Compare selected tables or collections on two sources of the same engine, column definitions, primary keys, indexes, supported constraint metadata and keyed records. Automatically use matching primary keys (MongoDB: `_id`) or enter composite unique non-null keys. Ignore selected fields, inspect changed records and export JSON or HTML reports. No database writes or generated migration SQL. Connections are reusable; passwords are transient. TLS certificate verification is enabled by default for network engines.
 - Batch workspace: add multiple text, structured, binary, folder, archive, document and Git comparisons; run sequentially, cancel between/within supported operations, inspect results and export a versioned task manifest or consolidated report.
 - Standalone CLI: run local comparisons without the desktop UI. JSON/HTML reports, non-overwriting output, exit codes 0 (equal), 1 (different), 2 (error/incomplete). A Git comparison is also available. Build with `cargo build --locked --release -p diff-ex-cli`.
 
@@ -89,12 +89,6 @@ diff-ex-cli large-text old.log new.log --output differences.json
 ```
 
 Without an output path, the CLI prints only summary counts and source fingerprints. Report previews are bounded; they are not full replacement text or an applyable patch. Exit codes remain 0 equal, 1 different, 2 error. Large-text and database indexes are temporary local files, not workspace snapshots or remote uploads. Close/recompare normally releases the completed index; a crash or forced termination may leave temporary data. This is not secure erasure. A single database record or driver response can still require substantial memory, and filtered count queries can take time. Use adequate disk space and appropriate file permissions.
-
-## Safe synchronization (0.1.1)
-
-- **SQLite:** compare the same ordinary table in two distinct SQLite files using both schema and data, automatic matching primary keys and no ignored fields. When the schemas match, choose a direction and preview insert/update/retain counts. Create a new synchronized database file; both originals remain unchanged. SQLite creates a consistent target snapshot using VACUUM INTO, then applies parameterized changes in a transaction and compares the result again. Source-only rows are inserted, changed rows updated, target-only rows retained. Existing output paths, stale differences, generated columns, triggers and foreign-key dependencies involving the selected table are refused. No DDL migration, deletes, custom-key synchronization or in-place server writes.
-- **SFTP:** compare existing directory roots, select a missing regular file, preview its source/destination, size and BLAKE3, then confirm copy. Supports either direction, including two SFTP hosts with independently pinned host keys. Source content is staged locally and verified before writing, the destination must not exist and its parent must already exist. Uploads use an exclusive temporary name and server-side non-overwriting rename; downloads publish a new local file. No remote shell, overwrite, delete, recursive directory creation or bulk mirror. A remote server must honor no-overwrite rename semantics. Concurrent hostile changes to directory paths and interrupted network replies cannot be made fully atomic by SFTP; inspect the destination after uncertain outcomes. Temporary files may remain after a crash.
-- **Updates:** Settings → Version and updates checks the official GitHub Releases API over verified HTTPS only on explicit request. Include/exclude previews; compare semantic version precedence; open the official release page manually. No automatic execution, installer download, telemetry or signed auto-updater. Release builds embed the release tag; development builds show the package version.
 
 ## Install and system integration
 
@@ -196,3 +190,7 @@ Remaining scope includes variable-length binary edits, native workbook write-bac
 ## License
 
 [Apache License 2.0](LICENSE). Third-party dependencies retain their respective licenses. See [THIRD_PARTY.md](THIRD_PARTY.md) for the main components and the lockfiles for exact versions.
+
+### Product scope
+
+Diff EX is a comparison and merge tool. Database and SSH/SFTP comparisons are read-only. It does not write back to databases, synchronize remote hosts, migrate databases, or run background replication. Local folder comparison and explicitly initiated local merge/synchronization remain supported.

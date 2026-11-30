@@ -1,6 +1,6 @@
 {
   "name": "diff-ex",
-  "version": "0.1.1",
+  "version": "0.1.0",
   "private": true,
   "description": "Offline desktop file comparison and merge workspace",
   "type": "module",

@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import {computed,onBeforeUnmount,ref,watch} from 'vue'
-import {invoke} from '@tauri-apps/api/core'
 import {FolderOpen,KeyRound,RefreshCw,Server,Square,Trash2} from 'lucide-vue-next'
-import type {CompareSession,Language,RemoteRequest,RemoteResult,RemoteCopyPreview,RemoteSelection,Side,SnapshotEntry,SshProfile,TextDocument} from '../contracts'
+import type {CompareSession,Language,RemoteRequest,RemoteResult,RemoteSelection,Side,SnapshotEntry,SshProfile,TextDocument} from '../contracts'
 import {browsePath,compareRemote,probeSsh,readRemote} from '../lib/version-io'
-import {cancelJob,isDesktop,confirmAction,activeSyncJobs} from '../lib/bridge'
+import {cancelJob,isDesktop,confirmAction} from '../lib/bridge'
 import {clone} from '../lib/workspace'
 import {translate} from '../lib/i18n'
 import SnapshotList from './SnapshotList.vue'
@@ -20,33 +19,6 @@ const presented=ref<Record<Side,string>>({left:'',right:''})
 const probing=ref<Record<Side,boolean>>({left:false,right:false})
 const result=ref<RemoteResult>(),error=ref(''),busy=ref(false),opening=ref(false)
 let epoch=0,jobId='',alive=true
-const copyPlan=ref<RemoteCopyPreview>(),copySide=ref<Side>('left'),copyBusy=ref(false),copyJob=ref(''),notice=ref('')
-function discardCopy(){const id=copyPlan.value?.planId;copyPlan.value=undefined;if(id)void invoke('discard_remote_copy',{planId:id}).catch(()=>{})}
-const allowCopy=computed(()=>isDesktop&&!!result.value&&sides.some(side=>result.value?.[side].kind==='sftp'))
-async function previewCopy(entry:SnapshotEntry){
-  const snapshot=result.value
-  if(!allowCopy.value||!snapshot||copyBusy.value||opening.value)return
-  const side:Side=entry.status==='leftOnly'?'left':'right',other=side==='left'?'right':'left',item=entry[side]
-  if(!item?.fingerprint||item.kind!=='file'||entry[other])return
-  discardCopy();copySide.value=side;copyBusy.value=true;copyJob.value=crypto.randomUUID();error.value='';notice.value='';const id=epoch
-  try{
-    const next=await invoke<RemoteCopyPreview>('preview_remote_copy',{source:request(side,snapshot[side]),target:request(other,snapshot[other]),relative:entry.path,fingerprint:item.fingerprint,jobId:copyJob.value})
-    if(!alive||epoch!==id){void invoke('discard_remote_copy',{planId:next.planId}).catch(()=>{});return}
-    copyPlan.value=next
-  }catch(e){if(alive&&epoch===id)error.value=String(e)}finally{copyBusy.value=false;copyJob.value=''}
-}
-async function applyCopy(){
-  const plan=copyPlan.value;if(!plan||copyBusy.value)return
-  const side=copySide.value,other=side==='left'?'right':'left'
-  copyBusy.value=true;activeSyncJobs.value++;error.value='';notice.value=''
-  try{
-    if(!await confirmAction(t('Create this missing file without replacing any existing file?'),t('Copy missing file'))||!alive||copyPlan.value!==plan)return
-    copyJob.value=crypto.randomUUID()
-    await invoke('execute_remote_copy',{planId:plan.planId,sourceSecret:secrets.value[side]||null,targetSecret:secrets.value[other]||null,jobId:copyJob.value})
-    if(alive){result.value=undefined;notice.value=t('Copy completed. Compare again to refresh the results.')}
-  }catch(e){if(alive)error.value=String(e)}
-  finally{discardCopy();copyJob.value='';copyBusy.value=false;activeSyncJobs.value--}
-}
 const identity=(p:SshProfile)=>JSON.stringify([p.host,p.port,p.username,p.auth,p.keyPath,p.fingerprint])
 function patch(side:Side,partial:Partial<RemoteSelection>){emit('update-remote',side,{...source(side),...partial})}
 function profile(side:Side,partial:Partial<SshProfile>){patch(side,{profile:{...source(side).profile,...partial}})}
@@ -74,19 +46,18 @@ async function probe(side:Side){
   catch(e){if(alive)error.value=String(e)}
   finally{probing.value[side]=false}
 }
-function stop(){epoch++;discardCopy();if(copyJob.value)void cancelJob(copyJob.value).catch(()=>{});if(jobId)void cancelJob(jobId).catch(()=>{});jobId='';busy.value=false}
+function stop(){epoch++;if(jobId)void cancelJob(jobId).catch(()=>{});jobId='';busy.value=false}
 watch(()=>JSON.stringify(props.session.remoteSources),()=>{stop();result.value=undefined;error.value='';opening.value=false})
 for(const side of sides)watch(()=>identity(source(side).profile),()=>{secrets.value[side]='';presented.value[side]=''})
 async function compare(){
-  if(!ready.value||busy.value||copyBusy.value)return
-  discardCopy();notice.value=''
+  if(!ready.value||busy.value)return
   const id=++epoch;jobId=crypto.randomUUID();busy.value=true;result.value=undefined;error.value=''
   try{const r=await compareRemote(request('left'),request('right'),jobId);if(alive&&id===epoch)result.value=r}
   catch(e){if(id===epoch)error.value=String(e)}
   finally{if(id===epoch){busy.value=false;jobId=''}}
 }
 async function openEntry(entry:SnapshotEntry,encoding:string|null){
-  if(!result.value||opening.value||copyBusy.value)return
+  if(!result.value||opening.value)return
   const id=epoch,snapshot=result.value;opening.value=true;error.value=''
   try{const [left,right]=await Promise.all(sides.map(side=>entry[side]?.fingerprint?readRemote(request(side,snapshot[side]),entry.path,entry[side]!.fingerprint!,encoding):Promise.resolve(null)));if(alive&&id===epoch)emit('open-pair',left,right,entry.path)}
   catch(e){if(id===epoch)error.value=String(e)}
@@ -96,7 +67,7 @@ onBeforeUnmount(()=>{alive=false;stop();secrets.value={left:'',right:''}})
 </script>
 <template>
   <section class="asset-module remote-workspace">
-    <div class="version-sources remote-sources" :inert="copyBusy">
+    <div class="version-sources remote-sources">
       <div v-for="side in sides" :key="side" class="version-source">
         <header><Server :size="16"/><strong>{{ t(side==='left'?'LEFT':'RIGHT') }}</strong><span class="spacer"/><select :aria-label="t('Source type')" :value="source(side).kind" @change="patch(side,{kind:($event.target as HTMLSelectElement).value as RemoteSelection['kind']})"><option value="local">{{ t('Local files') }}</option><option value="sftp">SSH/SFTP</option></select></header>
         <template v-if="source(side).kind==='sftp'">
@@ -112,18 +83,12 @@ onBeforeUnmount(()=>{alive=false;stop();secrets.value={left:'',right:''}})
         <label>{{ t(source(side).kind==='local'?'Local file or folder':'Remote path') }}<span class="field-pair"><input :data-remote-path="side" :placeholder="source(side).kind==='sftp'?'/path/to/file':''" :value="source(side).path" @input="patch(side,{path:($event.target as HTMLInputElement).value})"/><template v-if="source(side).kind==='local'"><button class="btn" :disabled="!isDesktop" @click="browse(side,false)">{{ t('Open file') }}</button><button class="btn-icon" :disabled="!isDesktop" :title="t('Open folder')" @click="browse(side,true)"><FolderOpen :size="16"/></button></template></span></label>
       </div>
     </div>
-    <div class="panel-toolbar asset-tools"><button class="btn primary" :disabled="!ready||busy||opening||copyBusy" @click="compare"><RefreshCw :size="15"/>{{ t('Compare sources') }}</button><button v-if="busy" class="btn danger" @click="stop"><Square :size="14"/>{{ t('Cancel') }}</button></div>
-    <div class="notice">{{ t('Comparisons are read only. Missing regular files can be copied explicitly between existing directories. Passwords are never saved.') }}</div>
+    <div class="panel-toolbar asset-tools"><button class="btn primary" :disabled="!ready||busy||opening" @click="compare"><RefreshCw :size="15"/>{{ t('Compare sources') }}</button><button v-if="busy" class="btn danger" @click="stop"><Square :size="14"/>{{ t('Cancel') }}</button></div>
+    <div class="notice">{{ t('SFTP is read only. Passwords and key passphrases are never saved. Verify the SSH host key before authentication.') }}</div>
     <div v-if="!isDesktop" class="notice">{{ t('Git and SFTP comparison require the desktop app.') }}</div>
-    <div v-if="error" class="error-banner" role="alert">{{ error }}</div><div v-if="notice" class="notice">{{ notice }}</div>
-    <div v-if="copyBusy" class="panel-toolbar asset-tools"><span>{{ t('Working…') }}</span><button v-if="copyJob" class="btn danger" @click="cancelJob(copyJob).catch(()=>{})">{{ t('Cancel') }}</button></div>
-    <div v-if="copyPlan" class="notice selectable" style="max-height:150px;overflow:auto">
-      <strong>{{ t('Preview missing-file copy') }} · {{ copySide==='left'?'L → R':'R → L' }}</strong>
-      <div>{{ t('Source') }}: {{ copyPlan.preview.sourceEndpoint }} · {{ copyPlan.preview.source }}</div><div>{{ t('Destination') }}: {{ copyPlan.preview.targetEndpoint }} · {{ copyPlan.preview.destination }}</div><div>{{ copyPlan.preview.size }} B · BLAKE3 {{ copyPlan.preview.fingerprint }}</div>
-      <button class="btn primary" :disabled="copyBusy" @click="applyCopy">{{ t('Copy missing file') }}</button><button class="btn" :disabled="copyBusy" @click="discardCopy">{{ t('Cancel') }}</button>
-    </div>
+    <div v-if="error" class="error-banner" role="alert">{{ error }}</div>
     <div v-if="busy" class="asset-empty">{{ t('Comparing…') }}</div>
-    <SnapshotList v-else-if="result" :entries="result.entries" :language="language" :busy="opening||copyBusy" :allow-copy="allowCopy" @open-entry="openEntry" @copy-entry="previewCopy"/>
+    <SnapshotList v-else-if="result" :entries="result.entries" :language="language" :busy="opening" @open-entry="openEntry"/>
     <div v-else class="asset-empty"><Server :size="30"/>{{ t('Choose two sources to compare.') }}</div>
   </section>
 </template>

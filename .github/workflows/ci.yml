@@ -112,13 +112,6 @@ jobs:
         with:
           key: ${{ matrix.name }}
       - run: npm ci
-      - name: Set release build identity
-        if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/heads/release/v')
-        shell: bash
-        run: |
-          tag="${GITHUB_REF_NAME#release/}"
-          python3 scripts/test-release-layout.py "$tag"
-          echo "DIFF_EX_RELEASE_TAG=$tag" >> "$GITHUB_ENV"
       - name: Build desktop installers
         run: npm run desktop:build -- --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
         env:
@@ -185,7 +178,8 @@ jobs:
 
   release:
     name: Publish tagged release
-    if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/heads/release/v')
+    # Release branches validate installers; only an explicit tag authorizes publication.
+    if: startsWith(github.ref, 'refs/tags/v')
     needs: [verify, desktop]
     runs-on: ubuntu-24.04
     permissions:

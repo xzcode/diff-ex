@@ -42,7 +42,3 @@ Vite, TypeScript, vue-tsc, Vitest and Playwright are development/build/verificat
 ## Desktop integration
 
 - tauri-plugin-single-instance 2.x (MIT/Apache-2.0): forwards local launch arguments to the existing desktop process. Exact native dependency versions are in Cargo.lock.
-
-## Release metadata
-
-- semver 1.x (MIT/Apache-2.0) and reqwest 0.13 (MIT/Apache-2.0), native TLS backend. Used for an explicit GitHub release metadata request, not executable updates. Exact versions in Cargo.lock.

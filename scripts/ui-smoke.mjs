@@ -103,6 +103,13 @@ try {
   })
   await page.goto(baseUrl, { waitUntil: 'networkidle' })
   await page.getByRole('button', { name: 'Open example', exact: true }).waitFor()
+  assert.equal(await page.locator('.comparison-card').count(), 14, 'Keep all existing workspaces on the overview.')
+  assert.equal(await page.locator('.comparison-nav .nav-item').count(), 14, 'Keep all workspaces reachable from the navigation.')
+  await page.setViewportSize({width: 860, height: 580})
+  assert.equal(await page.locator('.sidebar-footer').isVisible(), true, 'Sidebar footer remains visible at compact height.')
+  await page.locator('.comparison-nav').getByRole('button', {name: 'Large text compare', exact: true}).scrollIntoViewIfNeeded()
+  assert.equal(await page.locator('.comparison-nav').getByRole('button', {name: 'Large text compare', exact: true}).isVisible(), true)
+  await page.setViewportSize({width: 1440, height: 1000})
   await screenshot('01-overview')
 
   // Real Monaco worker + merge/undo + persistence: no direct model mutation.
@@ -578,18 +585,6 @@ try {
   await waitState(w=>w?.sessions.find(s=>s.id===w.activeId)?.assetSources?.right?.name==='large-right.log','large text file descriptors')
   await screenshot('18-large-text-preview')
   checks.push('Large text workspace uses descriptor-only recovery and clear native-only boundary.')
-
-  const updateSettings=await openSettings()
-  await updateSettings.getByText('Version and updates',{exact:true}).waitFor()
-  await updateSettings.getByText('0.1.1',{exact:true}).waitFor()
-  assert.equal(await updateSettings.getByRole('button',{name:'Check for updates',exact:true}).isDisabled(),true)
-  assert.equal(await updateSettings.getByRole('button',{name:'Open release page',exact:true}).isEnabled(),true)
-  const previewToggle=updateSettings.getByLabel('Include preview releases',{exact:true})
-  await previewToggle.uncheck();assert.equal(await previewToggle.isChecked(),false)
-  await previewToggle.check();assert.equal(await previewToggle.isChecked(),true)
-  await screenshot('19-version-settings')
-  await page.locator('.settings-modal footer button').click()
-  checks.push('Version controls and browser native-only release check boundary.')
 
   assert.deepEqual(errors, [], 'No uncaught browser errors are permitted.')
   await writeFile(resolve(artifacts, 'report.json'), JSON.stringify({ ok: true, checks, errors }, null, 2))

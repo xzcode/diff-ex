@@ -168,8 +168,6 @@ export interface GitResult { left:GitSelection;right:GitSelection;entries:Snapsh
 export interface SshProfile { name:string;host:string;port:number;username:string;fingerprint:string;auth:'agent'|'key'|'password';keyPath:string }
 export interface RemoteSelection { kind:'local'|'sftp';path:string;profile:SshProfile }
 export interface RemoteRequest { source:RemoteSelection;secret:string|null }
-export interface RemoteCopyPreview {planId:string;preview:{relative:string;source:string;destination:string;size:number;fingerprint:string;sourceEndpoint:string;targetEndpoint:string}}
-export interface SqliteCopyPreview {planId:string;preview:{source:string;target:string;relation:string;inserts:number;updates:number;retained:number}}
 export interface RemoteResult { left:RemoteSelection;right:RemoteSelection;entries:SnapshotEntry[] }
 export interface DocUnit { label:string;text:string;layout:string;layoutFingerprint:string|null;warning:string|null;page:number|null }
 export interface DocumentData { format:string;units:DocUnit[];notes:string[];fingerprint:string }

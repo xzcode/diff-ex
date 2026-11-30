@@ -1,17 +1,12 @@
 # Changelog
 
-## 0.1.1-preview.1 — candidate: editing, large data and safe copy synchronization
+## Unreleased — M13/M14 editing and large data
 
 - Native length-preserving binary copy editing with full source fingerprint and atomic no-overwrite export.
 - Detached table cell/row editing, keyed merges, add/delete rows, undo/redo, UTF-8 CSV/TSV export and local draft recovery.
 - Twelve-language editing controls and regression coverage.
 - Disk-backed database comparison with streamed ingestion, bounded page summaries, on-demand details and full streaming report exports.
 - Read-only positional UTF-8 large-text comparison and CLI, line previews, line navigation, cancellation and temporary index ownership.
-- SQLite directional synchronized database copies with preview, fresh comparison, parameterized transaction, output verification and no overwrite of either original.
-- SFTP missing regular-file copy with host pin, staging hash checks and explicit confirmation.
-- User-triggered GitHub version checking and preview filtering; manual download/installation.
-
-Candidate limitations: server database DDL/DML synchronization, remote overwrite and bulk mirror, exact disk-backed edit-distance alignment, signed automatic updates and full stable-release acceptance remain pending. Publication requires the full CI and installed-platform smoke gates.
 
 ## 0.1.0-preview.1 — first public preview
 

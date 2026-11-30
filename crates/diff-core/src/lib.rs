@@ -11,7 +11,6 @@ pub mod git_compare;
 pub mod large_text;
 pub mod launch;
 mod ordered;
-pub mod releases;
 pub mod remote;
 pub mod snapshots;
 pub mod structured;
