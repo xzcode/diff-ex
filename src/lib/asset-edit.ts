@@ -59,11 +59,11 @@ export function mergeRow(sheet:TableSheet,source:TableSheet,row:RowPair,columns:
   const next=dest===null?appendRow(sheet):sheet
   const target=dest===null?next.rows.length-1:dest-next.rowStart
   if(target<0||target>=next.rows.length)throw Error('Invalid target row.')
-  const rows=next.rows.slice(),cells=rows[target].slice()
+  const rows=next.rows.slice(),cells=rows[target].slice(),width=tableWidth(next)
   for(const c of mapped){
     const column=c[side]!-next.colStart,v=getCell(source,src,c[other])
     if(v===null)continue
-    if(column<0||column>=tableWidth(next)||v.value.includes('\0'))throw Error('Invalid mapped cell.')
+    if(column<0||column>=width||v.value.includes('\0'))throw Error('Invalid mapped cell.')
     while(cells.length<=column)cells.push(cell(''))
     cells[column]=cell(v.value)
   }

@@ -31,7 +31,7 @@ function begin(){
   const name=source?.ref.name||'table'
   const sheet=detachTable(base)
   history.value=[];future.value=[];editError.value='';exportNotice.value=''
-  updateDraft({side:editSide.value,sheet,sourceName:name,dirty:false})
+  emit('update-settings',{tableDraft:{side:editSide.value,sheet,sourceName:name,dirty:false},tableIgnoreType:true})
   point(sheet.rowStart,sheet.colStart,getCell(sheet,sheet.rowStart,sheet.colStart)?.value??'')
 }
 function apply(sheet:TableSheet){
@@ -202,7 +202,7 @@ function set<K extends keyof AssetSettings>(key:K,value:AssetSettings[K]){emit('
         <label>{{ t('Delimiter') }} <select v-model="delimiter" :disabled="editing"><option value=",">CSV</option><option :value="'\t'">TSV</option><option value=";">;</option><option value="|">|</option></select></label>
         <label><input type="checkbox" v-model="bom" :disabled="editing"/> BOM</label><button class="btn primary" :disabled="editing" @click="exportCopy">{{ t('Export new file') }}</button>
       </div>
-      <div class="notice">{{ t('Draft exports UTF-8 values only, not original workbook formatting, formulas or sheet offsets. Source files are unchanged.') }}</div>
+      <div class="notice">{{ t('Draft uses text values and exports UTF-8 CSV/TSV only. Workbook formatting, formulas and sheet offsets are not preserved. Source files are unchanged.') }}</div>
     </template>
     <div v-if="editError" class="error-banner" role="alert">{{ editError }}</div><div v-if="exportNotice" class="notice">{{ exportNotice }}</div>
     <div v-if="error||computedResult.error||aligned.error" class="error-banner" role="alert">{{ error||computedResult.error||aligned.error }}</div>

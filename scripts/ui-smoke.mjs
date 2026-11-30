@@ -527,6 +527,43 @@ try {
   assert.equal(await activeView().getByRole('button',{name:'Run batch',exact:true}).isDisabled(),true)
   checks.push('Dedicated manifest extension and explicit import preserve Git options without executing tasks.')
 
+
+  // A detached table draft is a real editable result, not a simulated native
+  // write. Use a real browser file selection, merge by named columns, export
+  // and restore the result after the original File objects are gone.
+  await page.locator('.sidebar').getByRole('button',{name:'Table compare',exact:true}).click()
+  await activeView().locator('.table-workspace').waitFor()
+  await selectAsset('left',file('source.csv','text/csv','id,name,n\r\n1,a,7\r\n2,b,8'))
+  await selectAsset('right',file('other.csv','text/csv','name,id,n\r\nb,2,10\r\na,1,7\r\nd,4,11'))
+  await activeView().getByLabel('Align columns',{exact:true}).selectOption('header')
+  await activeView().getByLabel('Match rows',{exact:true}).selectOption('key')
+  await activeView().getByLabel('Key column',{exact:true}).selectOption('header:id')
+  await activeView().getByRole('button',{name:'Edit copy',exact:true}).click()
+  await waitState(w=>!!w?.sessions.find(s=>s.id===w.activeId)?.assetSettings?.tableDraft,'table draft')
+  const row2=activeView().locator('.sheet-grid tbody tr').filter({has:page.locator('.row-ids strong').filter({hasText:/^2$/})})
+  await row2.locator('td').first().click()
+  await activeView().getByRole('button',{name:'Copy opposite row',exact:true}).click()
+  await waitState(w=>w?.sessions.find(s=>s.id===w.activeId)?.assetSettings?.tableDraft?.sheet.rows[2][2].value==='10','merged row')
+  await activeView().getByRole('button',{name:'Undo',exact:true}).click()
+  await waitState(w=>w?.sessions.find(s=>s.id===w.activeId)?.assetSettings?.tableDraft?.sheet.rows[2][2].value==='8','undo table row')
+  await activeView().getByRole('button',{name:'Redo',exact:true}).click()
+  await waitState(w=>w?.sessions.find(s=>s.id===w.activeId)?.assetSettings?.tableDraft?.sheet.rows[2][2].value==='10','redo table row')
+  await activeView().locator('.table-edit-fields input[type=number]').nth(0).fill('2')
+  await activeView().locator('.table-edit-fields input[type=number]').nth(1).fill('2')
+  await activeView().getByRole('textbox',{name:'Cell value',exact:true}).fill('edited,"value"')
+  await activeView().getByRole('button',{name:'Apply edit',exact:true}).click()
+  await waitState(w=>w?.sessions.find(s=>s.id===w.activeId)?.assetSettings?.tableDraft?.sheet.rows[1][1].value==='edited,"value"','edited table cell')
+  await screenshot('17-table-edit')
+  await page.reload({waitUntil:'networkidle'})
+  await activeView().locator('.table-workspace').waitFor()
+  const tableDownload=page.waitForEvent('download')
+  await activeView().getByRole('button',{name:'Export new file',exact:true}).click()
+  const tableFile=await tableDownload
+  assert.equal(tableFile.suggestedFilename(),'source-edited.csv')
+  assert.equal(await readFile(await tableFile.path(),'utf8'),'id,name,n\r\n1,"edited,""value""",7\r\n2,b,10\r\n')
+  await waitState(w=>w?.sessions.find(s=>s.id===w.activeId)?.assetSettings?.tableDraft?.dirty===false,'table exported')
+  checks.push('Detached table editing, keyed row merge, undo/redo, draft restoration and exact CSV export.')
+
   assert.deepEqual(errors, [], 'No uncaught browser errors are permitted.')
   await writeFile(resolve(artifacts, 'report.json'), JSON.stringify({ ok: true, checks, errors }, null, 2))
   console.log(checks.map(check => `PASS ${check}`).join('\n'))
