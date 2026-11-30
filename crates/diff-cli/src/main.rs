@@ -1,12 +1,13 @@
 use diff_ex_core::{
     batch::{self, BatchManifest, BatchTask},
     structured::StructuredFormat,
+    assets,large_text,
 };
 use std::io::{self, Write};
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
 
-const HELP:&str="Diff EX CLI\n\nUsage:\n  diff-ex-cli compare <text|structured|binary|folder|archive|document|git> <left> <right> [options]\n  diff-ex-cli batch <manifest.json> [options]\n\nOptions:\n  --format json|html      Report format (default json)\n  --output PATH           Create a new report; existing files are never replaced\n  --structured-format json|yaml|xml\n  --encoding UTF-8|UTF-16LE|UTF-16BE|GBK|GB18030\n  --left-revision REV     Git left revision (default HEAD)\n  --right-revision REV    Git right revision (default WORKTREE)\n  --help, --version\n\nExit codes: 0 equal, 1 differences, 2 error or incomplete.\nReports may contain source paths and comparison data. No network or write-back operations.\n";
+const HELP:&str="Diff EX CLI\n\nUsage:\n  diff-ex-cli compare <text|structured|binary|folder|archive|document|git> <left> <right> [options]\n  diff-ex-cli batch <manifest.json> [options]\n  diff-ex-cli large-text <left> <right> [--output PATH]\n\nOptions:\n  --format json|html      Report format (default json)\n  --output PATH           Create a new report; existing files are never replaced\n  --structured-format json|yaml|xml\n  --encoding UTF-8|UTF-16LE|UTF-16BE|GBK|GB18030\n  --left-revision REV     Git left revision (default HEAD)\n  --right-revision REV    Git right revision (default WORKTREE)\n  --help, --version\n\nExit codes: 0 equal, 1 differences, 2 error or incomplete.\nReports may contain source paths and comparison data. No network or write-back operations.\n";
 fn error(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
@@ -32,6 +33,22 @@ fn run() -> Result<i32, String> {
     if command == "--version" {
         println!("diff-ex-cli {}", env!("CARGO_PKG_VERSION"));
         return Ok(0);
+    }
+    if command=="large-text"{
+        let left=args.next().ok_or("Missing left source")?;
+        let right=args.next().ok_or("Missing right source")?;
+        let output=match args.next(){
+            None=>None,
+            Some(arg) if arg=="--output"=>Some(args.next().ok_or("Missing report path")?),
+            Some(arg)=>return Err(format!("Unknown large-text option: {arg}"))
+        };
+        if args.next().is_some(){return Err("Unexpected large-text argument.".into())}
+        let flag=AtomicBool::new(false);
+        let index=large_text::compare(&assets::inspect_asset(&left)?,&assets::inspect_asset(&right)?,&flag)?;
+        let code=if index.summary.changed==0&&index.summary.left_only==0&&index.summary.right_only==0{0}else{1};
+        if let Some(path)=output{index.export(&path,&flag)?;}
+        else{println!("{}",serde_json::to_string_pretty(&index.summary).map_err(error)?);}
+        return Ok(code)
     }
     let mut manifest = match command.as_str() {
         "compare" => {

@@ -78,7 +78,7 @@ fn ingest(
     let mut count = 0u64;
     {
         let mut stmt = tx
-            .prepare_cached("INSERT INTO records(side,key,payload) VALUES(?1,?2,?3)")
+            .prepare("INSERT INTO records(side,key,payload) VALUES(?1,?2,?3)")
             .map_err(err)?;
         reader.stream_rows(relation, schema, flag, &mut |mut row| {
             cancelled(flag)?;
@@ -183,7 +183,7 @@ pub fn compare_disk(
             let mut right_cursor = right_stmt.query([]).map_err(err)?;
             let mut a = next_record(&mut left_cursor)?;
             let mut b = next_record(&mut right_cursor)?;
-            let mut insert=tx.prepare_cached("INSERT INTO differences(status,search,key_preview,columns_preview,truncated,payload) VALUES(?1,?2,?3,?4,?5,?6)").map_err(err)?;
+            let mut insert=tx.prepare("INSERT INTO differences(status,search,key_preview,columns_preview,truncated,payload) VALUES(?1,?2,?3,?4,?5,?6)").map_err(err)?;
             loop {
                 cancelled(flag)?;
                 let order = match (&a, &b) {
@@ -286,11 +286,12 @@ impl DiskResult {
             return Err("Invalid result page request.".into());
         }
         let conn = open_read(&self.dir)?;
+        let offset=i64::try_from(offset).map_err(err)?;
         let q = query.to_lowercase();
         let total = if status == "all" && q.is_empty() {
             self.summary.differences
         } else {
-            conn.query_row("SELECT count(*) FROM differences WHERE (?1='all' OR status=?1) AND instr(search,?2)>0",params![status,q],|row|row.get(0)).map_err(err)?
+            u64::try_from(conn.query_row("SELECT count(*) FROM differences WHERE (?1='all' OR status=?1) AND instr(search,?2)>0",params![status,q],|row|row.get::<_,i64>(0)).map_err(err)?).map_err(err)?
         };
         let direct = status == "all" && q.is_empty();
         let mut stmt=conn.prepare(if direct{"SELECT seq,key_preview,status,columns_preview,truncated FROM differences WHERE seq>?4 AND ?1='all' AND ?2='' ORDER BY seq LIMIT ?3"}else{"SELECT seq,key_preview,status,columns_preview,truncated FROM differences WHERE (?1='all' OR status=?1) AND instr(search,?2)>0 ORDER BY seq LIMIT ?3 OFFSET ?4"}).map_err(err)?;
@@ -299,7 +300,7 @@ impl DiskResult {
         while let Some(row) = raw.next().map_err(err)? {
             let columns: String = row.get(3).map_err(err)?;
             rows.push(DiskRowSummary {
-                seq: row.get(0).map_err(err)?,
+                seq: u64::try_from(row.get::<_,i64>(0).map_err(err)?).map_err(err)?,
                 key: row.get(1).map_err(err)?,
                 status: row.get(2).map_err(err)?,
                 columns: serde_json::from_str(&columns).map_err(err)?,
@@ -313,7 +314,7 @@ impl DiskResult {
         let payload: String = conn
             .query_row(
                 "SELECT payload FROM differences WHERE seq=?1",
-                [seq],
+                [i64::try_from(seq).map_err(err)?],
                 |row| row.get(0),
             )
             .map_err(err)?;

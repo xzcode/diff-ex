@@ -172,14 +172,14 @@ fn scan(
     let mut carry = Vec::new();
     {
         let mut stmt = tx
-            .prepare_cached("INSERT INTO lines(side,number,digest,payload) VALUES(?1,?2,?3,?4)")
+            .prepare("INSERT INTO lines(side,number,digest,payload) VALUES(?1,?2,?3,?4)")
             .map_err(err)?;
         let mut emit = |line: LineBuilder| -> Result<(), String> {
             count += 1;
             let (record, digest) = line.finish();
             stmt.execute(params![
                 side,
-                count,
+                i64::try_from(count).map_err(err)?,
                 digest,
                 serde_json::to_string(&record).map_err(err)?
             ])
@@ -227,7 +227,7 @@ fn read_row(rows: &mut rusqlite::Rows<'_>) -> Result<Option<(u64, String, String
         .map_err(err)?
         .map(|r| {
             Ok((
-                r.get(0).map_err(err)?,
+                u64::try_from(r.get::<_,i64>(0).map_err(err)?).map_err(err)?,
                 r.get(1).map_err(err)?,
                 r.get(2).map_err(err)?,
             ))
@@ -271,7 +271,7 @@ pub fn compare(
         let mut ar = a.query([]).map_err(err)?;
         let mut br = b.query([]).map_err(err)?;
         let mut out = tx
-            .prepare_cached("INSERT INTO results(number,status,payload) VALUES(?1,?2,?3)")
+            .prepare("INSERT INTO results(number,status,payload) VALUES(?1,?2,?3)")
             .map_err(err)?;
         for number in 1..=left_lines.max(right_lines) {
             cancelled(flag)?;
@@ -312,7 +312,7 @@ pub fn compare(
                     .transpose()?,
             };
             out.execute(params![
-                number,
+                i64::try_from(number).map_err(err)?,
                 status,
                 serde_json::to_string(&pair).map_err(err)?
             ])
@@ -356,7 +356,7 @@ impl ResultIndex {
         };
         let conn = open_read(&self.dir)?;
         let mut stmt=conn.prepare(if filter=="all"{"SELECT payload FROM results WHERE number>?3 AND ?1='all' ORDER BY number LIMIT ?2"}else{"SELECT payload FROM results WHERE (?1='changed' AND status!='same') OR status=?1 ORDER BY number LIMIT ?2 OFFSET ?3"}).map_err(err)?;
-        let mut rows = stmt.query(params![filter, limit, offset]).map_err(err)?;
+        let mut rows = stmt.query(params![filter, limit, i64::try_from(offset).map_err(err)?]).map_err(err)?;
         let mut result = Vec::new();
         while let Some(row) = rows.next().map_err(err)? {
             let data: String = row.get(0).map_err(err)?;
@@ -372,7 +372,7 @@ impl ResultIndex {
         let data: Option<String> = conn
             .query_row(
                 "SELECT payload FROM results WHERE number=?1",
-                [number],
+                [i64::try_from(number).map_err(err)?],
                 |r| r.get(0),
             )
             .optional()
