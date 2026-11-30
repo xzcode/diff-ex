@@ -18,3 +18,7 @@ Local TypeScript check and 58 frontend tests passed. Tests added for 100,000 ind
 No arbitrary file/row-count quota, but available disk, SQLite representation, driver buffers and individual large rows can constrain use. The new positional mode is not exact edit-distance alignment, does not support non-UTF-8 or CR-only line splitting, and does not edit source files. Normal text/structured/workbook editors remain memory-based. Exported reports include sensitive data and local temp indexes are not encrypted. Native UI end-to-end page interaction and a new public release require separate confirmation. Do not move the published preview tag.
 
 Next: M15 safe synchronization and release improvements; exact large-text edit alignment, external workbook/structured processing and advanced write-back remain follow-ups.
+
+## Final status
+
+[Full M14 CI](https://github.com/xzcode/diff-ex/actions/runs/46364499272) passed 60 Rust and 58 frontend tests, live database/SFTP checks, native IPC compilation, CLI and Chromium. Master advanced to 47c753a1a0aa781b1242e1b81b93576edb5af59e. [Master desktop builds](https://github.com/xzcode/diff-ex/actions/runs/46365336192) succeeded on Windows/macOS/Linux.

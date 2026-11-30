@@ -579,6 +579,18 @@ try {
   await screenshot('18-large-text-preview')
   checks.push('Large text workspace uses descriptor-only recovery and clear native-only boundary.')
 
+  const updateSettings=await openSettings()
+  await updateSettings.getByText('Version and updates',{exact:true}).waitFor()
+  await updateSettings.getByText('0.1.1',{exact:true}).waitFor()
+  assert.equal(await updateSettings.getByRole('button',{name:'Check for updates',exact:true}).isDisabled(),true)
+  assert.equal(await updateSettings.getByRole('button',{name:'Open release page',exact:true}).isEnabled(),true)
+  const previewToggle=updateSettings.getByLabel('Include preview releases',{exact:true})
+  await previewToggle.uncheck();assert.equal(await previewToggle.isChecked(),false)
+  await previewToggle.check();assert.equal(await previewToggle.isChecked(),true)
+  await screenshot('19-version-settings')
+  await page.locator('.settings-modal footer button').click()
+  checks.push('Version controls and browser native-only release check boundary.')
+
   assert.deepEqual(errors, [], 'No uncaught browser errors are permitted.')
   await writeFile(resolve(artifacts, 'report.json'), JSON.stringify({ ok: true, checks, errors }, null, 2))
   console.log(checks.map(check => `PASS ${check}`).join('\n'))
