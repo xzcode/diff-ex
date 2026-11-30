@@ -495,5 +495,16 @@
   "Fila",
   "Columna",
   "Valor de celda",
-  "El borrador utiliza texto y solo exporta CSV/TSV UTF-8. No conserva formato, fórmulas ni desplazamientos de hoja. Los archivos originales no se modifican."
+  "El borrador utiliza texto y solo exporta CSV/TSV UTF-8. No conserva formato, fórmulas ni desplazamientos de hoja. Los archivos originales no se modifican.",
+  "Comparación de textos grandes",
+  "Indexe archivos UTF-8 grandes en disco y explore diferencias de líneas por posición.",
+  "Número de línea no válido",
+  "Indexar y comparar",
+  "Número de línea",
+  "Este modo compara líneas UTF-8 en la misma posición, incluidos los finales de línea. Utiliza índices en disco, no alineación por distancia de edición.",
+  "La indexación de textos grandes requiere la aplicación de escritorio.",
+  "Creando índice en disco…",
+  "Líneas",
+  "Vista previa truncada; se comparó toda la línea.",
+  "Las diferencias de registros se indexan en disco local y se cargan por página. Los datos temporales se eliminan al cerrar normalmente la comparación."
 ]

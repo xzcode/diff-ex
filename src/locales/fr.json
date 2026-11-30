@@ -495,5 +495,16 @@
   "Ligne",
   "Colonne",
   "Valeur de cellule",
-  "Le brouillon utilise des valeurs textuelles et exporte uniquement en CSV/TSV UTF-8. Mise en forme, formules et décalages de feuille ne sont pas conservés. Les fichiers sources restent inchangés."
+  "Le brouillon utilise des valeurs textuelles et exporte uniquement en CSV/TSV UTF-8. Mise en forme, formules et décalages de feuille ne sont pas conservés. Les fichiers sources restent inchangés.",
+  "Comparaison de textes volumineux",
+  "Indexez les grands fichiers UTF-8 sur disque et parcourez les différences de lignes par position.",
+  "Numéro de ligne invalide",
+  "Indexer et comparer",
+  "Numéro de ligne",
+  "Ce mode compare les lignes UTF-8 à la même position, fins de ligne comprises. Il utilise un index sur disque, sans alignement par distance d’édition.",
+  "L’indexation des textes volumineux nécessite l’application de bureau.",
+  "Création de l’index sur disque…",
+  "Lignes",
+  "Aperçu tronqué ; la ligne entière a été comparée.",
+  "Les différences d’enregistrements sont indexées sur le disque local et chargées par page. Les données temporaires sont supprimées à la fermeture normale de la comparaison."
 ]

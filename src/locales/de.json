@@ -495,5 +495,16 @@
   "Zeile",
   "Spalte",
   "Zellwert",
-  "Der Entwurf verwendet Textwerte und exportiert nur UTF-8 CSV/TSV. Formatierung, Formeln und Blattversatz bleiben nicht erhalten. Quelldateien werden nicht geändert."
+  "Der Entwurf verwendet Textwerte und exportiert nur UTF-8 CSV/TSV. Formatierung, Formeln und Blattversatz bleiben nicht erhalten. Quelldateien werden nicht geändert.",
+  "Große Textdateien vergleichen",
+  "Große UTF-8-Dateien auf dem Datenträger indizieren und positionsbezogene Zeilenunterschiede ansehen.",
+  "Ungültige Zeilennummer",
+  "Indizieren und vergleichen",
+  "Zeilennummer",
+  "Der Modus vergleicht UTF-8-Zeilen an derselben Position einschließlich Zeilenenden. Er nutzt Datenträgerindizes, keine Ausrichtung nach Editierdistanz.",
+  "Die Indizierung großer Texte erfordert die Desktop-App.",
+  "Datenträgerindex wird erstellt…",
+  "Zeilen",
+  "Vorschau gekürzt; die gesamte Zeile wurde verglichen.",
+  "Datensatzunterschiede werden lokal auf dem Datenträger indiziert und seitenweise geladen. Temporäre Daten werden beim normalen Schließen des Vergleichs entfernt."
 ]

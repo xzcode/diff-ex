@@ -495,5 +495,16 @@
   "Baris",
   "Kolom",
   "Nilai sel",
-  "Draf memakai nilai teks dan hanya mengekspor CSV/TSV UTF-8. Format buku kerja, rumus, dan offset lembar tidak dipertahankan. Berkas sumber tidak diubah."
+  "Draf memakai nilai teks dan hanya mengekspor CSV/TSV UTF-8. Format buku kerja, rumus, dan offset lembar tidak dipertahankan. Berkas sumber tidak diubah.",
+  "Perbandingan teks besar",
+  "Indeks berkas UTF-8 besar di disk dan telusuri perbedaan baris berdasarkan posisi.",
+  "Nomor baris tidak valid",
+  "Indeks dan bandingkan",
+  "Nomor baris",
+  "Mode teks besar membandingkan baris UTF-8 pada posisi sama, termasuk akhir baris. Menggunakan indeks disk, bukan penyelarasan jarak penyuntingan.",
+  "Pengindeksan teks besar memerlukan aplikasi desktop.",
+  "Membangun indeks disk…",
+  "Baris",
+  "Pratinjau terpotong; seluruh baris telah dibandingkan.",
+  "Perbedaan rekaman diindeks pada disk lokal dan dimuat per halaman. Data sementara dihapus saat perbandingan ditutup secara normal."
 ]

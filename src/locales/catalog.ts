@@ -496,7 +496,18 @@ export const english = [
   "Row",
   "Column",
   "Cell value",
-  "Draft uses text values and exports UTF-8 CSV/TSV only. Workbook formatting, formulas and sheet offsets are not preserved. Source files are unchanged."
+  "Draft uses text values and exports UTF-8 CSV/TSV only. Workbook formatting, formulas and sheet offsets are not preserved. Source files are unchanged.",
+  "Large text compare",
+  "Index large UTF-8 files on disk and browse positional line differences.",
+  "Invalid line number",
+  "Index and compare",
+  "Line number",
+  "Large text mode compares UTF-8 lines at the same position, including line endings. It uses disk indexes, not edit-distance alignment.",
+  "Large text indexing requires the desktop app.",
+  "Building disk index…",
+  "Lines",
+  "Preview truncated; the full line was compared.",
+  "Record differences are indexed on local disk and loaded by page. Temporary data is removed when the comparison closes normally."
 ] as const
 export const simplified = [
   "文本对比",
@@ -995,5 +1006,16 @@ export const simplified = [
   "行",
   "列",
   "单元格值",
-  "编辑稿使用文本值，仅导出 UTF-8 CSV/TSV。不保留工作簿格式、公式或工作表偏移。源文件保持不变。"
+  "编辑稿使用文本值，仅导出 UTF-8 CSV/TSV。不保留工作簿格式、公式或工作表偏移。源文件保持不变。",
+  "大文本对比",
+  "在磁盘上建立大型 UTF-8 文件索引，浏览按位置匹配的行差异。",
+  "无效行号",
+  "建立索引并比较",
+  "行号",
+  "大文本模式按相同行位置比较 UTF-8，包括换行符。使用磁盘索引，不进行编辑距离对齐。",
+  "大文本索引需要桌面版。",
+  "正在建立磁盘索引…",
+  "行",
+  "预览已截断，整行内容已比较。",
+  "记录差异在本地磁盘上建立索引并按页加载。正常关闭比较时删除临时数据。"
 ] as const

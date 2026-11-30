@@ -495,5 +495,16 @@
   "Baris",
   "Lajur",
   "Nilai sel",
-  "Draf menggunakan nilai teks dan hanya mengeksport CSV/TSV UTF-8. Format buku kerja, formula dan ofset helaian tidak dikekalkan. Fail sumber tidak diubah."
+  "Draf menggunakan nilai teks dan hanya mengeksport CSV/TSV UTF-8. Format buku kerja, formula dan ofset helaian tidak dikekalkan. Fail sumber tidak diubah.",
+  "Perbandingan teks besar",
+  "Indeks fail UTF-8 besar pada cakera dan semak perbezaan baris mengikut kedudukan.",
+  "Nombor baris tidak sah",
+  "Indeks dan bandingkan",
+  "Nombor baris",
+  "Mod teks besar membandingkan baris UTF-8 pada kedudukan sama, termasuk penghujung baris. Menggunakan indeks cakera, bukan penjajaran jarak suntingan.",
+  "Pengindeksan teks besar memerlukan aplikasi desktop.",
+  "Membina indeks cakera…",
+  "Baris",
+  "Pratonton dipendekkan; seluruh baris telah dibandingkan.",
+  "Perbezaan rekod diindeks pada cakera setempat dan dimuatkan mengikut halaman. Data sementara dibuang apabila perbandingan ditutup secara normal."
 ]

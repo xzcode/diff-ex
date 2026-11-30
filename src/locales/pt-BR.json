@@ -495,5 +495,16 @@
   "Linha",
   "Coluna",
   "Valor da célula",
-  "O rascunho usa valores de texto e exporta apenas CSV/TSV UTF-8. Formatação, fórmulas e deslocamentos da planilha não são preservados. Os arquivos de origem não são alterados."
+  "O rascunho usa valores de texto e exporta apenas CSV/TSV UTF-8. Formatação, fórmulas e deslocamentos da planilha não são preservados. Os arquivos de origem não são alterados.",
+  "Comparação de textos grandes",
+  "Indexe arquivos UTF-8 grandes no disco e navegue pelas diferenças de linhas por posição.",
+  "Número de linha inválido",
+  "Indexar e comparar",
+  "Número da linha",
+  "Esse modo compara linhas UTF-8 na mesma posição, incluindo finais de linha. Usa índices em disco, não alinhamento por distância de edição.",
+  "A indexação de textos grandes exige o aplicativo de desktop.",
+  "Criando índice em disco…",
+  "Linhas",
+  "Prévia truncada; a linha inteira foi comparada.",
+  "Diferenças de registros são indexadas no disco local e carregadas por página. Dados temporários são removidos quando a comparação é fechada normalmente."
 ]
