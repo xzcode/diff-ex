@@ -12,7 +12,17 @@ if len(sys.argv)>2:
     folder=pathlib.Path(sys.argv[2])
     files=sorted(p for p in folder.rglob('*') if p.is_file() and p.name!='SHA256SUMS.txt')
     assert files, 'No release files'
-    assert len({p.name for p in files})==len(files), 'Duplicate release asset names'
+    # GitHub normalizes asset names containing spaces. Rename before hashing
+    # and preflight all names (including case-insensitive collisions).
+    normalized = [p.name.replace(' ', '.') for p in files]
+    assert all(re.fullmatch(r'[A-Za-z0-9._-]+',n) for n in normalized), 'Unsafe release asset name'
+    assert len({n.lower() for n in normalized})==len(files), 'Duplicate normalized release asset names'
+    for p,name in zip(files,normalized):
+        target=p.with_name(name)
+        if target!=p:
+            assert not target.exists(), 'Release asset target already exists'
+            p.rename(target)
+    files=sorted(p for p in folder.rglob('*') if p.is_file() and p.name!='SHA256SUMS.txt')
     suffixes={p.suffix.lower() for p in files}
     assert {'.exe','.msi','.dmg','.deb','.appimage','.zip','.gz'}<=suffixes,'Missing desktop or CLI formats'
     for platform in ['windows-x64','macos-universal','linux-x64']:

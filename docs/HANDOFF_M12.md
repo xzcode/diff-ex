@@ -13,3 +13,10 @@ The M10/M11 macOS runner reached Node's default ~2 GiB heap during Vite (not a R
 ## Candidate verification follow-up
 
 The 20aac67 candidate passed 52 Rust core tests, the real database and SFTP fixtures, CLI execution, native desktop IPC/configuration check, production frontend build, Linux DEB installed acceptance (including second-instance file opens and MIME association), and Windows and macOS desktop packaging. The final Chromium manifest-import check failed because two test dialog handlers accepted the same confirmation, not because a native build failed. The revised smoke test uses one dialog handler, verifies exactly one explicit replace confirmation, and checks imported Git revisions. Release publication remains gated on the corrected full CI run.
+
+## Published preview and post-release verification (2026-11-30)
+
+- [v0.1.0-preview.1](https://github.com/xzcode/diff-ex/releases/tag/v0.1.0-preview.1) is public, prerelease, and points to 5901a73. [Release CI](https://github.com/xzcode/diff-ex/actions/runs/46223987373) passed the full verification, desktop/CLI matrix and release job. The corrected single-handler browser test passed.
+- [Installed Windows/macOS acceptance](https://github.com/xzcode/diff-ex/actions/runs/46337973774) passed after fixing Windows path-string normalization and macOS lipo argument ordering. Linux DEB acceptance passed in the release workflow. See NATIVE_ACCEPTANCE.md for exact scope. Future release gates include both installed Windows and macOS scripts; the separate diagnostic workflow remains reusable.
+- [Release integrity](https://github.com/xzcode/diff-ex/actions/runs/46338094992) verified the ten original binary/integration SHA-256 digests against published asset metadata, and added SHA256SUMS-published.txt using actual GitHub filenames. No released executable or tag changed. Future release names are normalized before hashing.
+- First preview milestone is delivered. Full stable-release readiness remains separate: large-memory comparison algorithms, automatic update/signing/notarization, richer format editing/synchronization and comprehensive installed-platform UX acceptance.

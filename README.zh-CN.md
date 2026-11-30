@@ -75,7 +75,7 @@ diff-ex-cli batch tasks.json --format html --output report.html
 
 ## 安装及系统集成
 
-首个公开版本为 0.1.0 预览版。查看 [Releases](https://github.com/xzcode/diff-ex/releases)、[更新记录](CHANGELOG.md) 和[系统集成说明](docs/SYSTEM_INTEGRATION.md)。文件拖放与系统打开自动识别类型；`diff-ex --compare -- left.txt right.txt` 打开比较文件对；`.diffexbatch` 可导入任务但不会自动执行。Windows/Linux 可选右键菜单，macOS Finder 快速操作脚本独立提供。发布流程包含独立 CLI 和 SHA-256 校验文件。Windows 安装包未签名，macOS ad-hoc 签名未公证。
+首个公开版本 [v0.1.0-preview.1](https://github.com/xzcode/diff-ex/releases/tag/v0.1.0-preview.1) 已发布。请使用[实际下载文件名的 SHA-256 校验清单](https://github.com/xzcode/diff-ex/releases/download/v0.1.0-preview.1/SHA256SUMS-published.txt)。Windows NSIS、Linux DEB、macOS 通用 APP 的[安装后关键路径验收](docs/NATIVE_ACCEPTANCE.md)已通过。查看 [Releases](https://github.com/xzcode/diff-ex/releases)、[更新记录](CHANGELOG.md) 和[系统集成说明](docs/SYSTEM_INTEGRATION.md)。文件拖放与系统打开自动识别类型；`diff-ex --compare -- left.txt right.txt` 打开比较文件对；`.diffexbatch` 可导入任务但不会自动执行。Windows/Linux 可选右键菜单，macOS Finder 快速操作脚本独立提供。发布流程包含独立 CLI 和 SHA-256 校验文件。Windows 安装包未签名，macOS ad-hoc 签名未公证。
 
 ## 界面截图
 

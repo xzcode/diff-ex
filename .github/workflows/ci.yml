@@ -156,6 +156,14 @@ jobs:
       - name: Package macOS app preserving permissions and links
         if: runner.os == 'macOS'
         run: ditto -c -k --sequesterRsrc --keepParent "target/universal-apple-darwin/release/bundle/macos/Diff EX.app" "target/universal-apple-darwin/release/bundle/Diff-EX-macos-universal.zip"
+      - name: Installed Windows NSIS acceptance
+        if: runner.os == 'Windows' && (startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/heads/release/v'))
+        shell: pwsh
+        run: ./scripts/test-installed-windows.ps1 -PackageDirectory "target/${{ matrix.target }}/release/bundle"
+      - name: Installed macOS application acceptance
+        if: runner.os == 'macOS' && (startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/heads/release/v'))
+        shell: bash
+        run: bash scripts/test-installed-macos.sh "target/${{ matrix.target }}/release/bundle"
       - uses: actions/upload-artifact@v7
         with:
           name: diff-ex-${{ matrix.name }}

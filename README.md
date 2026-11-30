@@ -77,7 +77,7 @@ Database comparisons keep row indexes in memory; use stable snapshots or pause w
 
 ## Install and system integration
 
-The first public build is a 0.1.0 preview. See [Releases](https://github.com/xzcode/diff-ex/releases), [Changelog](CHANGELOG.md) and [system integration](docs/SYSTEM_INTEGRATION.md). Desktop opens and drag/drop are type-aware. Use `diff-ex --compare -- left.txt right.txt` to open a pair; `.diffexbatch` opens a reusable batch manifest without executing it. Optional Windows/Linux context menus and a macOS Finder Quick Action script are provided separately. CLI archives are included in the release workflow with SHA-256 checksums. Windows installers are unsigned; macOS is ad-hoc signed and not notarized.
+The first public build, [v0.1.0-preview.1](https://github.com/xzcode/diff-ex/releases/tag/v0.1.0-preview.1), is available. Use the [published-name SHA-256 manifest](https://github.com/xzcode/diff-ex/releases/download/v0.1.0-preview.1/SHA256SUMS-published.txt). [Installed key-path smoke tests](docs/NATIVE_ACCEPTANCE.md) passed on Windows NSIS, Linux DEB and macOS universal APP. See [Releases](https://github.com/xzcode/diff-ex/releases), [Changelog](CHANGELOG.md) and [system integration](docs/SYSTEM_INTEGRATION.md). Desktop opens and drag/drop are type-aware. Use `diff-ex --compare -- left.txt right.txt` to open a pair; `.diffexbatch` opens a reusable batch manifest without executing it. Optional Windows/Linux context menus and a macOS Finder Quick Action script are provided separately. CLI archives are included in the release workflow with SHA-256 checksums. Windows installers are unsigned; macOS is ad-hoc signed and not notarized.
 
 ## Screenshots
 

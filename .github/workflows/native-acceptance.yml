@@ -1,0 +1,42 @@
+name: Installed Windows and macOS acceptance
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful desktop artifact workflow run ID
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  windows:
+    name: Installed Windows NSIS
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: diff-ex-windows-x64
+          path: packages
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.run_id }}
+      - name: Run installed application and Explorer integration
+        shell: pwsh
+        run: ./scripts/test-installed-windows.ps1 -PackageDirectory packages
+  macos:
+    name: Installed macOS application archive
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: diff-ex-macos-universal
+          path: packages
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.run_id }}
+      - name: Launch the application and send native file-open events
+        run: bash scripts/test-installed-macos.sh packages

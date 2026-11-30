@@ -1,0 +1,10 @@
+8cfcc7d35cf9d9d20ef60d1fe2e443590ea89b3e96edf4552bc6428e31467cfa  Diff-EX-macos-universal.zip
+e630f6e69f2df6de5c164e2a19d2ce4e3802520d528d85707644f3ae90f29cb8  Diff.EX_0.1.0_amd64.AppImage
+e45ddc38610b15a37c5f5da1ad06f24907ff99985731fef182f5d6973b1f877c  Diff.EX_0.1.0_amd64.deb
+d7d7f64ef855e9c647684450bd689440a32891e27e30e6f46f804dab396736cb  Diff.EX_0.1.0_universal.dmg
+64075ea86867ed2cc2a57aa3e543b6671a7975a3bf07491a6d1f3ca03ff3bde4  Diff.EX_0.1.0_x64-setup.exe
+165d9d63d32dd3e18aef2404f56b2dc76d0a1ebf549c6df04d4f0ca32251de95  Diff.EX_0.1.0_x64_en-US.msi
+8bfa253c2a85503a165aa62005456dc42036425fd453c855e9bab0ae5ab3f8cd  diff-ex-cli-linux-x64.tar.gz
+5a3ff672db4baed08a710e7af8e98d4e6fc8a7b6165a7d38e8621c504268da4c  diff-ex-cli-macos-universal.zip
+287de2026169d8da6d68c3c34825e3d2eff766a79aa7e8190138154a4599b9d3  diff-ex-cli-windows-x64.zip
+3bd6c68711f142b36d55e481a85f78c866a45bc35085ae562cf1187f0e71354d  diff-ex-system-integration.zip
