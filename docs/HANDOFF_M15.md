@@ -13,3 +13,5 @@ Local TypeScript check and 58 frontend unit tests passed. Native CI includes SQL
 
 ## Remaining
 MySQL/MariaDB/PostgreSQL/MongoDB DDL/DML write-back, schema migration, remote bulk/overwrite/mirror operations, transaction-wide cross-host atomicity, signed updater, broader installed native GUI tests and stable-version acceptance. Existing public preview remains available until the new release actually publishes.
+
+Additional acceptance covers reverse-direction SQLite copy with uncheckpointed WAL contents, unchanged unrelated target table, cancellation and trigger/FK refusal; two SFTP connections to distinct directory roots of the isolated daemon. Retained target-only records are verified by a streaming ordered comparison, not one DB connection per retained row. Remote preview displays authenticated endpoint names alongside paths.

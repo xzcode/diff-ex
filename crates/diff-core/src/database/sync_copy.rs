@@ -332,19 +332,8 @@ pub fn execute(plan: Plan, destination: &str, flag: &AtomicBool) -> Result<Previ
     {
         return Err("Output verification failed or source changed. No output published.".into());
     }
-    // Verify retained target-only rows exactly, not just the counts.
-    fresh.visit_differences(flag, |row| {
-        if orient(&row, &plan.direction).0.is_none() {
-            let expected = orient(&row, &plan.direction).1.unwrap();
-            let actual = after
-                .find_difference(&row.key)?
-                .ok_or("Retained row changed.")?;
-            if actual.left.is_some() || actual.right.as_ref() != Some(expected) {
-                return Err("Retained row changed.".into());
-            }
-        }
-        Ok(())
-    })?;
+    // Compare ordered retained rows in one streaming pass.
+    fresh.verify_retained(&after,&plan.direction,flag)?;
     cancelled(flag)?;
     temp.as_file().sync_all().map_err(err)?;
     temp.persist_noclobber(&path)
@@ -422,4 +411,29 @@ mod tests {
         .is_err());
         assert!(!failed.exists());
     }
+    #[test]
+    fn reverse_copy_reads_wal_snapshot_and_refuses_schema_hazards(){
+        let d=tempfile::tempdir().unwrap();let a=d.path().join("left.db");let b=d.path().join("right.db");let out=d.path().join("reverse.db");
+        let ca=Connection::open(&a).unwrap();let cb=Connection::open(&b).unwrap();
+        for c in [&ca,&cb]{c.execute_batch("PRAGMA journal_mode=WAL; CREATE TABLE items(id INTEGER PRIMARY KEY,note TEXT); CREATE TABLE unrelated(id INTEGER PRIMARY KEY,note TEXT);").unwrap();}
+        ca.execute_batch("INSERT INTO items VALUES(1,'old'),(2,'keep'); INSERT INTO unrelated VALUES(1,'left WAL');").unwrap();
+        cb.execute_batch("INSERT INTO items VALUES(1,'new'),(3,'added'); INSERT INTO unrelated VALUES(1,'right WAL');").unwrap();
+        let r=|p:&Path|req(DbProfile{path:p.to_str().unwrap().into(),..DbProfile::default()},"items".into());
+        let flag=AtomicBool::new(false);
+        let comp=Arc::new(disk::compare_disk(r(&a),r(&b),DbOptions::default(),&flag).unwrap());
+        let plan=prepare(comp.clone(),"rightToLeft",&flag).unwrap();
+        assert_eq!((plan.preview.inserts,plan.preview.updates,plan.preview.retained),(1,1,1));
+        let cancelled=d.path().join("cancelled.db");
+        assert!(execute(prepare(comp.clone(),"rightToLeft",&flag).unwrap(),cancelled.to_str().unwrap(),&AtomicBool::new(true)).is_err());assert!(!cancelled.exists());
+        execute(plan,out.to_str().unwrap(),&flag).unwrap();
+        let c=Connection::open(&out).unwrap();
+        assert_eq!(c.query_row("SELECT note FROM unrelated WHERE id=1",[],|r|r.get::<_,String>(0)).unwrap(),"left WAL");
+        assert_eq!(c.query_row("SELECT count(*) FROM items",[],|r|r.get::<_,i64>(0)).unwrap(),3);
+        assert_eq!(ca.query_row("SELECT note FROM items WHERE id=1",[],|r|r.get::<_,String>(0)).unwrap(),"old");
+        ca.execute_batch("CREATE TABLE dependent(id INTEGER PRIMARY KEY,item INTEGER REFERENCES items(id));").unwrap();
+        assert!(prepare(comp.clone(),"rightToLeft",&flag).is_err());
+        ca.execute_batch("DROP TABLE dependent; CREATE TRIGGER change_note AFTER UPDATE ON items BEGIN SELECT 1; END;").unwrap();
+        assert!(prepare(comp,"rightToLeft",&flag).is_err());
+    }
+
 }

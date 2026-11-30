@@ -415,6 +415,8 @@ pub mod copy {
         pub destination: String,
         pub size: u64,
         pub fingerprint: String,
+        pub source_endpoint:String,
+        pub target_endpoint:String,
     }
     pub struct Plan {
         source: RemoteSelection,
@@ -556,6 +558,9 @@ pub mod copy {
             Err("Unsupported copy destination.".into())
         }
     }
+    fn endpoint(s:&RemoteSelection)->String{
+        if s.kind=="local"{"Local".into()}else{format!("{}@{}:{}",s.profile.username,s.profile.host,s.profile.port)}
+    }
     pub fn prepare(
         source: RemoteRequest,
         target: RemoteRequest,
@@ -573,6 +578,7 @@ pub mod copy {
             return Err("Source changed since comparison. Compare again.".into());
         }
         let dest = destination(&target.source, target.secret.as_deref(), relative)?;
+        let source_endpoint=endpoint(&source.source);let target_endpoint=endpoint(&target.source);
         Ok(Plan {
             source: source.source,
             target: target.source,
@@ -582,6 +588,7 @@ pub mod copy {
                 destination: dest,
                 size,
                 fingerprint,
+                source_endpoint,target_endpoint,
             },
         })
     }
@@ -917,6 +924,15 @@ mod tests {
         fs::write(root.join("race.bin"), b"keep").unwrap();
         assert!(copy::execute(plan, None, None, &flag).is_err());
         assert_eq!(fs::read(root.join("race.bin")).unwrap(), b"keep");
+        // Two independently authenticated SFTP connections to different roots
+        // of the isolated fixture (not a production host).
+        let remote_dir=tempfile::tempdir_in(root.parent().unwrap()).unwrap();
+        let target=||{let mut r=request();r.source.path=remote_dir.path().to_str().unwrap().into();r};
+        let hash=hash_file(&root.join("other.txt"),&flag).unwrap();
+        let plan=copy::prepare(request(),target(),"other.txt",&hash,&flag).unwrap();
+        copy::execute(plan,None,None,&flag).unwrap();
+        assert_eq!(fs::read(remote_dir.path().join("other.txt")).unwrap(),fs::read(root.join("other.txt")).unwrap());
+        assert!(!fs::read_dir(root).unwrap().any(|p|p.unwrap().file_name().to_string_lossy().ends_with(".part")));
         let mut bad = request();
         bad.source.profile.fingerprint = "SHA256:invalid".into();
         assert!(load(&bad, &AtomicBool::new(false)).is_err());

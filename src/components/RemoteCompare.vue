@@ -119,7 +119,7 @@ onBeforeUnmount(()=>{alive=false;stop();secrets.value={left:'',right:''}})
     <div v-if="copyBusy" class="panel-toolbar asset-tools"><span>{{ t('Working…') }}</span><button v-if="copyJob" class="btn danger" @click="cancelJob(copyJob).catch(()=>{})">{{ t('Cancel') }}</button></div>
     <div v-if="copyPlan" class="notice selectable" style="max-height:150px;overflow:auto">
       <strong>{{ t('Preview missing-file copy') }} · {{ copySide==='left'?'L → R':'R → L' }}</strong>
-      <div>{{ t('Source') }}: {{ copyPlan.preview.source }}</div><div>{{ t('Destination') }}: {{ copyPlan.preview.destination }}</div><div>{{ copyPlan.preview.size }} B · BLAKE3 {{ copyPlan.preview.fingerprint }}</div>
+      <div>{{ t('Source') }}: {{ copyPlan.preview.sourceEndpoint }} · {{ copyPlan.preview.source }}</div><div>{{ t('Destination') }}: {{ copyPlan.preview.targetEndpoint }} · {{ copyPlan.preview.destination }}</div><div>{{ copyPlan.preview.size }} B · BLAKE3 {{ copyPlan.preview.fingerprint }}</div>
       <button class="btn primary" :disabled="copyBusy" @click="applyCopy">{{ t('Copy missing file') }}</button><button class="btn" :disabled="copyBusy" @click="discardCopy">{{ t('Cancel') }}</button>
     </div>
     <div v-if="busy" class="asset-empty">{{ t('Comparing…') }}</div>
