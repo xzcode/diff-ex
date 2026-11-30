@@ -2,6 +2,7 @@
 pub mod archives;
 pub mod assets;
 pub mod batch;
+pub mod binary_edit;
 pub mod database;
 pub mod directories;
 pub mod documents;
@@ -15,4 +16,3 @@ pub mod structured;
 pub mod sync;
 pub mod text;
 pub mod workbooks;
-pub mod binary_edit;

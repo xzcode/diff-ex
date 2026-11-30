@@ -1,6 +1,6 @@
 use diff_ex_core::{
-    archives, assets, batch, binary_edit, database, directories, documents, files, git_compare, launch, remote,
-    structured, sync, text, workbooks,
+    archives, assets, batch, binary_edit, database, directories, documents, files, git_compare,
+    launch, remote, structured, sync, text, workbooks,
 };
 use std::{
     collections::HashMap,
@@ -38,16 +38,38 @@ impl AppState {
 }
 
 #[tauri::command]
-async fn fingerprint_binary_asset(state:State<'_,AppState>,asset:assets::AssetRef,job_id:String)->Result<String,String>{
-    let flag=state.start(&job_id)?;
-    let result=tauri::async_runtime::spawn_blocking(move||binary_edit::fingerprint(&asset,&flag)).await.map_err(|e|e.to_string()).and_then(|r|r);
-    state.finish(&job_id);result
+async fn fingerprint_binary_asset(
+    state: State<'_, AppState>,
+    asset: assets::AssetRef,
+    job_id: String,
+) -> Result<String, String> {
+    let flag = state.start(&job_id)?;
+    let result =
+        tauri::async_runtime::spawn_blocking(move || binary_edit::fingerprint(&asset, &flag))
+            .await
+            .map_err(|e| e.to_string())
+            .and_then(|r| r);
+    state.finish(&job_id);
+    result
 }
 #[tauri::command]
-async fn export_binary_copy(state:State<'_,AppState>,asset:assets::AssetRef,fingerprint:String,patches:Vec<binary_edit::BytePatch>,destination:String,job_id:String)->Result<binary_edit::ExportedBinary,String>{
-    let flag=state.start(&job_id)?;
-    let result=tauri::async_runtime::spawn_blocking(move||binary_edit::export(&asset,&fingerprint,&patches,&destination,&flag)).await.map_err(|e|e.to_string()).and_then(|r|r);
-    state.finish(&job_id);result
+async fn export_binary_copy(
+    state: State<'_, AppState>,
+    asset: assets::AssetRef,
+    fingerprint: String,
+    patches: Vec<binary_edit::BytePatch>,
+    destination: String,
+    job_id: String,
+) -> Result<binary_edit::ExportedBinary, String> {
+    let flag = state.start(&job_id)?;
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        binary_edit::export(&asset, &fingerprint, &patches, &destination, &flag)
+    })
+    .await
+    .map_err(|e| e.to_string())
+    .and_then(|r| r);
+    state.finish(&job_id);
+    result
 }
 #[tauri::command]
 async fn run_batch_task(
