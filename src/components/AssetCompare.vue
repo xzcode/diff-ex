@@ -26,10 +26,9 @@ const readerFor=(side:Side)=>side==='left'?left.value:right.value
 const sourceFor=(side:Side)=>props.session.assetSources?.[side]??null
 const accept=computed(()=>props.session.kind==='image'?'image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif,.ico':props.session.kind==='archive'?'.zip,.jar,.apk,.war,.tar,.tar.gz,.tgz,.gz,.7z':props.session.kind==='document'?'.doc,.docx,.docm,.pdf':props.session.kind==='table'?'.csv,.tsv,.tab,.txt,.xlsx,.xls,.xlsm,.xlsb,.ods':'*')
 function register(side:Side,value:unknown){if(value instanceof HTMLInputElement)inputs[side]=value}
-const hasDraft=computed(()=>!!settings.value.binaryDraft||!!settings.value.tableDraft)
-async function mayReplace():Promise<boolean>{
+async function mayReplace(side:Side):Promise<boolean>{
   if(activeSyncJobs.value)return false
-  if(!hasDraft.value)return true
+  if(settings.value.binaryDraft?.side!==side&&settings.value.tableDraft?.side!==side)return true
   if(!await confirmAction(t('Discard the editing draft and change sources?'),t('Discard draft')))return false
   if(!alive||activeSyncJobs.value)return false
   emit('update-settings',{binaryDraft:null,tableDraft:null});return true
@@ -43,18 +42,18 @@ async function choose(side:Side){
   if(!isDesktop){inputs[side]?.click();return}
   if(picking.value)return
   picking.value=true
-  try{const asset=await chooseNativeAsset();if(asset&&alive&&await mayReplace())setSource(side,asset)}
+  try{const asset=await chooseNativeAsset();if(asset&&alive&&await mayReplace(side))setSource(side,asset)}
   catch(error){if(alive)sourceError.value=String(error)}
   finally{picking.value=false}
 }
 async function onBrowserFile(side:Side,event:Event){
   const input=event.target as HTMLInputElement,file=input.files?.[0]
   input.value=''
-  if(!file||!await mayReplace())return
+  if(!file||!await mayReplace(side))return
   browserFiles.value={...browserFiles.value,[side]:file};setSource(side,browserAsset(file))
 }
 async function clear(side:Side){
-  if(!await mayReplace())return
+  if(!await mayReplace(side))return
   const next={...browserFiles.value};delete next[side];browserFiles.value=next;setSource(side,null)
 }
 onBeforeUnmount(()=>{alive=false;browserFiles.value={}})

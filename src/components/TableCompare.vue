@@ -43,6 +43,8 @@ function runEdit(fn:()=>TableSheet){
 }
 function applyCell(){if(draft.value)runEdit(()=>editCell(draft.value!.sheet,editRow.value-1,editColumn.value-1,editValue.value))}
 function loadCell(){if(draft.value){const v=getCell(draft.value.sheet,editRow.value-1,editColumn.value-1);editValue.value=v?.value??''}}
+// Resolve coordinate changes synchronously on input, never on blur.
+watch([editRow,editColumn],loadCell,{flush:'sync'})
 function append(){if(draft.value)runEdit(()=>appendRow(draft.value!.sheet))}
 async function deleteRow(){
   const d=draft.value,row=editRow.value-1
@@ -103,6 +105,12 @@ const leftSheets=ref<string[]>([]),rightSheets=ref<string[]>([]),effectiveLeft=r
 const error=ref(''),loading=ref(false),search=ref(''),changedOnly=ref(true),rowPage=ref(0),colPage=ref(0)
 const selected=ref<{row:RowPair;column:ColumnPair}>()
 const ROWS=60,COLS=10
+const previewRows=computed(()=>draft.value?.sheet.rows.slice(rowPage.value*ROWS,(rowPage.value+1)*ROWS)||[])
+const previewWidth=computed(()=>draft.value?tableWidth(draft.value.sheet):0)
+const previewColumns=computed(()=>Array.from({length:Math.max(0,Math.min(COLS,previewWidth.value-colPage.value*COLS))},(_,i)=>colPage.value*COLS+i))
+const previewPages=computed(()=>Math.max(1,Math.ceil((draft.value?.sheet.rows.length||0)/ROWS)))
+const previewColumnPages=computed(()=>Math.max(1,Math.ceil(previewWidth.value/COLS)))
+watch([previewPages,previewColumnPages],()=>{rowPage.value=Math.min(rowPage.value,previewPages.value-1);colPage.value=Math.min(colPage.value,previewColumnPages.value-1)})
 let generation=0
 async function loadOne(reader:AssetReader|undefined,selection:string,active:()=>boolean):Promise<{sheet?:TableSheet;names:string[];selected:string}>{
   if(!reader)return {names:[],selected:''}
@@ -195,8 +203,8 @@ function set<K extends keyof AssetSettings>(key:K,value:AssetSettings[K]){emit('
     </div>
     <template v-if="draft">
       <div class="panel-toolbar asset-tools table-edit-fields">
-        <label>{{ t('Row') }} <input v-model.number="editRow" type="number" min="1" :disabled="editing" @change="loadCell"/></label>
-        <label>{{ t('Column') }} <input v-model.number="editColumn" type="number" min="1" :disabled="editing" @change="loadCell"/></label>
+        <label>{{ t('Row') }} <input v-model.number="editRow" type="number" min="1" :disabled="editing"/></label>
+        <label>{{ t('Column') }} <input v-model.number="editColumn" type="number" min="1" :disabled="editing"/></label>
         <textarea v-model="editValue" rows="2" :disabled="editing" :aria-label="t('Cell value')"/>
         <button class="btn primary" :disabled="editing" @click="applyCell">{{ t('Apply edit') }}</button>
         <label>{{ t('Delimiter') }} <select v-model="delimiter" :disabled="editing"><option value=",">CSV</option><option :value="'\t'">TSV</option><option value=";">;</option><option value="|">|</option></select></label>
@@ -206,7 +214,15 @@ function set<K extends keyof AssetSettings>(key:K,value:AssetSettings[K]){emit('
     </template>
     <div v-if="editError" class="error-banner" role="alert">{{ editError }}</div><div v-if="exportNotice" class="notice">{{ exportNotice }}</div>
     <div v-if="error||computedResult.error||aligned.error" class="error-banner" role="alert">{{ error||computedResult.error||aligned.error }}</div>
-    <div v-if="loading" class="asset-empty">{{ t('Comparing…') }}</div><div v-else-if="!a||!b" class="asset-empty"><Table2 :size="30"/>{{ t('Open two files to compare.') }}</div>
+    <div v-if="loading" class="asset-empty">{{ t('Comparing…') }}</div><div v-else-if="draft&&(!a||!b||!result)" class="table-result">
+      <div class="table-summary"><strong>{{ t('Edit draft') }} · {{ draft.sourceName }}</strong><span>{{ draft.sheet.rows.length }} × {{ previewWidth }}</span></div>
+      <div class="sheet-scroll selectable">
+        <table class="sheet-grid draft-preview"><thead><tr><th class="row-ids">{{ t('Row') }}</th><th v-for="column in previewColumns" :key="column">{{ colLabel(draft.sheet.colStart+column) }}</th></tr></thead>
+          <tbody><tr v-for="(row,index) in previewRows" :key="rowPage*ROWS+index"><th class="row-ids">{{ draft.sheet.rowStart+rowPage*ROWS+index+1 }}</th><td v-for="column in previewColumns" :key="column" tabindex="0" @click="point(draft.sheet.rowStart+rowPage*ROWS+index,draft.sheet.colStart+column,row[column]?.value??'')" @keydown.enter="point(draft.sheet.rowStart+rowPage*ROWS+index,draft.sheet.colStart+column,row[column]?.value??'')"><div class="cell-pair"><span>{{ display(row[column]??null) }}</span></div></td></tr></tbody>
+        </table>
+      </div>
+      <footer class="asset-status table-pager"><span>{{ t('Rows') }}</span><button class="btn-icon" :disabled="rowPage===0" :title="t('Previous page')" @click="rowPage--"><ChevronLeft :size="16"/></button><span>{{ rowPage+1 }} / {{ previewPages }}</span><button class="btn-icon" :disabled="rowPage+1>=previewPages" :title="t('Next page')" @click="rowPage++"><ChevronRight :size="16"/></button><span>{{ t('Columns') }}</span><button class="btn-icon" :disabled="colPage===0" :title="t('Previous page')" @click="colPage--"><ChevronLeft :size="16"/></button><span>{{ colPage+1 }} / {{ previewColumnPages }}</span><button class="btn-icon" :disabled="colPage+1>=previewColumnPages" :title="t('Next page')" @click="colPage++"><ChevronRight :size="16"/></button></footer>
+    </div><div v-else-if="!a||!b" class="asset-empty"><Table2 :size="30"/>{{ t('Open two files to compare.') }}</div>
     <div v-else-if="result" class="table-result">
       <div class="table-summary"><span>{{ t('LEFT') }}: {{ a.rows.length }} × {{ tableWidth(a) }}</span><span>{{ t('RIGHT') }}: {{ b.rows.length }} × {{ tableWidth(b) }}</span><strong>{{ t('Cell differences') }}: {{ result.changed+result.leftOnly+result.rightOnly }}</strong><span>{{ t('Column differences') }}: {{ result.columnDifferences }}</span><span>{{ t('Row differences') }}: {{ result.changedRows+result.leftRows+result.rightRows }}</span></div>
       <div class="sheet-scroll selectable">
