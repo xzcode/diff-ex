@@ -85,7 +85,7 @@ try {
     if ($installers.Count -ne 1) { throw 'Expected one NSIS installer' }
     $setup = Start-Process -FilePath $installers[0].FullName -ArgumentList "/S /D=$install" -PassThru -Wait
     if ($setup.ExitCode -ne 0) { throw "Installer failed: $($setup.ExitCode)" }
-    $exe = @(Get-ChildItem -LiteralPath $install -Recurse -File | Where-Object { $_.Name -in @('diff-ex.exe','Diff EX.exe') })[0].FullName
+    $exe = @(Get-ChildItem -LiteralPath $install -Recurse -File | Where-Object { $_.Name -in @('diff-ex.exe','EX Diff.exe','Diff EX.exe') })[0].FullName
     if (-not $exe) { throw 'Installed executable not found' }
     Write-Output "Installed: $exe"
     $primary = Start-Process -FilePath $exe -WorkingDirectory $files -ArgumentList '--compare -- "left notes.txt" "right notes.txt"' -PassThru

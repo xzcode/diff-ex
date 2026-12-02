@@ -155,7 +155,7 @@ jobs:
           if-no-files-found: error
       - name: Package macOS app preserving permissions and links
         if: runner.os == 'macOS'
-        run: ditto -c -k --sequesterRsrc --keepParent "target/universal-apple-darwin/release/bundle/macos/Diff EX.app" "target/universal-apple-darwin/release/bundle/Diff-EX-macos-universal.zip"
+        run: ditto -c -k --sequesterRsrc --keepParent "target/universal-apple-darwin/release/bundle/macos/EX Diff.app" "target/universal-apple-darwin/release/bundle/EX-Diff-macos-universal.zip"
       - name: Installed Windows NSIS acceptance
         if: runner.os == 'Windows' && (startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/heads/release/v'))
         shell: pwsh
@@ -207,7 +207,7 @@ jobs:
         with:
           tag_name: ${{ steps.release_id.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          name: Diff EX ${{ steps.release_id.outputs.tag }}
+          name: EX Diff ${{ steps.release_id.outputs.tag }}
           body_path: CHANGELOG.md
           files: installers/**/*
           fail_on_unmatched_files: true
