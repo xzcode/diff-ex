@@ -110,6 +110,8 @@ try {
   await page.locator('.comparison-nav').getByRole('button', {name: 'Large text compare', exact: true}).scrollIntoViewIfNeeded()
   assert.equal(await page.locator('.comparison-nav').getByRole('button', {name: 'Large text compare', exact: true}).isVisible(), true)
   await page.setViewportSize({width: 1440, height: 1000})
+  assert.equal(await page.title(), 'EX Diff', 'The browser title uses the renamed product.')
+  assert.equal((await page.locator('.brand > span').first().innerText()).trim(), 'EX Diff')
   await screenshot('01-overview')
 
   // Real Monaco worker + merge/undo + persistence: no direct model mutation.
@@ -234,12 +236,12 @@ try {
   await activeView().locator('.structure-editors .monaco-editor').first().waitFor()
   await activeView().getByText('Open or paste two documents to compare.', { exact: true }).waitFor()
   assert.equal(await activeView().locator('.parse-error').count(), 0, 'A new empty comparison should show the start state.')
-  const leftJson = '{\n  "name": "Diff EX",\n  "version": 1,\n  "enabled": true,\n  "features": ["text", "folders"]\n}'
-  const reorderedJson = '{"features":["text","folders"],"enabled":true,"version":1,"name":"Diff EX"}'
+  const leftJson = '{\n  "name": "EX Diff",\n  "version": 1,\n  "enabled": true,\n  "features": ["text", "folders"]\n}'
+  const reorderedJson = '{"features":["text","folders"],"enabled":true,"version":1,"name":"EX Diff"}'
   await typeSource('left', leftJson)
   await typeSource('right', reorderedJson)
   await page.getByText('Structurally equal', { exact: true }).waitFor()
-  await typeSource('right', '{"name":"Diff EX","version":"1","features":["text","folders","json"],"new":null}')
+  await typeSource('right', '{"name":"EX Diff","version":"1","features":["text","folders","json"],"new":null}')
   await activeView().locator('.change-row').first().waitFor()
   await activeView().locator('.kind-pill.typeChanged').first().waitFor()
   await activeView().locator('.change-row').first().click()
@@ -600,7 +602,12 @@ try {
   assert.equal(await activeView().getByRole('button',{name:'Index and compare',exact:true}).isDisabled(),true)
   await waitState(w=>w?.sessions.find(s=>s.id===w.activeId)?.assetSources?.right?.name==='large-right.log','large text file descriptors')
   const tabVisible = () => page.locator('.comparison-tab.active').evaluate(el=>{const tab=el.getBoundingClientRect();const strip=el.parentElement.getBoundingClientRect();return tab.left>=strip.left-2 && tab.right<=strip.right+2})
-  assert.equal(await tabVisible(),true,'Newly selected tab scrolls into view even after opening many workspaces.')
+  assert.equal(await tabVisible(),true,'Active tab stays fully visible when source filenames expand its title.')
+  await page.setViewportSize({width:920,height:600})
+  // ResizeObserver repositions the active tab when the strip itself becomes narrower.
+  await page.waitForFunction(()=>{const el=document.querySelector('.comparison-tab.active');if(!el)return false;const tab=el.getBoundingClientRect(),strip=el.parentElement.getBoundingClientRect();return tab.left>=strip.left-2 && tab.right<=strip.right+2})
+  assert.equal(await tabVisible(),true,'Active tab stays visible after narrowing the window.')
+  await page.setViewportSize({width:1440,height:1000})
   assert.equal(await page.locator('.comparison-tab.active .tab-select').getAttribute('aria-current'),'page')
   await screenshot('18-large-text-preview')
   checks.push('Large text workspace uses descriptor-only recovery and clear native-only boundary.')

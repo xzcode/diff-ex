@@ -235,3 +235,7 @@ select,.app-shell input:not([type=checkbox]):not([type=number]):not(.monaco-edit
 }
 
 .git-sources { max-height: 48%; flex:0 1 auto; min-height:80px; }
+
+/* Fill the tab strip before measuring its scroll viewport. */
+.tabs { flex: 1 1 0; min-width: 0; scroll-behavior: auto; }
+.comparison-tab { min-width: 0; }
