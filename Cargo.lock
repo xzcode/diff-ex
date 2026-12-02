@@ -1118,7 +1118,7 @@ dependencies = [
 
 [[package]]
 name = "diff-ex"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "diff-ex-core",
  "serde",
@@ -1132,7 +1132,7 @@ dependencies = [
 
 [[package]]
 name = "diff-ex-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "diff-ex-core",
  "serde_json",
@@ -1141,7 +1141,7 @@ dependencies = [
 
 [[package]]
 name = "diff-ex-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "base64 0.22.1",
  "blake3",

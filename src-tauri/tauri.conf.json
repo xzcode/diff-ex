@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Diff EX",
-  "version": "0.1.0",
+  "productName": "EX Diff",
+  "version": "0.1.1",
   "identifier": "com.xzcode.diffex",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Diff EX",
+        "title": "EX Diff",
         "width": 1440,
         "height": 920,
         "minWidth": 900,
@@ -48,8 +48,8 @@
         "ext": [
           "diffexbatch"
         ],
-        "name": "Diff EX Batch",
-        "description": "Diff EX comparison task manifest",
+        "name": "EX Diff Batch",
+        "description": "EX Diff comparison task manifest",
         "role": "Editor",
         "mimeType": "application/vnd.xzcode.diffex.batch+json",
         "rank": "Owner",
@@ -61,7 +61,7 @@
         }
       }
     ],
-    "homepage": "https://github.com/xzcode/diff-ex",
+    "homepage": "https://github.com/xzcode/ex-diff",
     "license": "Apache-2.0",
     "linux": {
       "deb": {
