@@ -146,8 +146,8 @@ export function sampleSession(): CompareSession {
   s.title = 'app.config.json'
   s.left.name = 'app.config.json'
   s.right.name = 'app.config.json'
-  s.left.content = '{\n  "name": "Diff EX",\n  "version": "0.1.0",\n  "workspace": {\n    "theme": "dark",\n    "language": "en",\n    "restoreSessions": false\n  },\n  "compare": {\n    "algorithm": "myers",\n    "ignoreWhitespace": false\n  },\n  "features": [\n    "text",\n    "folders"\n  ]\n}\n'
-  s.right.content = '{\n  "name": "Diff EX",\n  "version": "0.2.0",\n  "workspace": {\n    "theme": "dark",\n    "language": "system",\n    "restoreSessions": true\n  },\n  "compare": {\n    "algorithm": "patience",\n    "ignoreWhitespace": false\n  },\n  "features": [\n    "text",\n    "folders",\n    "structured"\n  ]\n}\n'
+  s.left.content = '{\n  "name": "EX Diff",\n  "version": "0.1.0",\n  "workspace": {\n    "theme": "dark",\n    "language": "en",\n    "restoreSessions": false\n  },\n  "compare": {\n    "algorithm": "myers",\n    "ignoreWhitespace": false\n  },\n  "features": [\n    "text",\n    "folders"\n  ]\n}\n'
+  s.right.content = '{\n  "name": "EX Diff",\n  "version": "0.2.0",\n  "workspace": {\n    "theme": "dark",\n    "language": "system",\n    "restoreSessions": true\n  },\n  "compare": {\n    "algorithm": "patience",\n    "ignoreWhitespace": false\n  },\n  "features": [\n    "text",\n    "folders",\n    "structured"\n  ]\n}\n'
   s.savedLeft = s.left.content
   s.savedRight = s.right.content
   return s
