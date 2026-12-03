@@ -1,14 +1,14 @@
 <div align="center">
-  <img src="assets/ex-brand/icon.png" width="80" height="80" alt="Diff EX logo" />
-  <h1>Diff EX</h1>
+  <img src="assets/ex-brand/icon.png" width="80" height="80" alt="EX Diff logo" />
+  <h1>EX Diff</h1>
   <p>A local workspace for comparing files, understanding changes, and merging with confidence.</p>
   <p><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></p>
 </div>
 
-[![Verify and build](https://github.com/xzcode/diff-ex/actions/workflows/ci.yml/badge.svg)](https://github.com/xzcode/diff-ex/actions/workflows/ci.yml)
+[![Verify and build](https://github.com/xzcode/ex-diff/actions/workflows/ci.yml/badge.svg)](https://github.com/xzcode/ex-diff/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 
-**Diff EX is an offline desktop comparison and merge tool for Windows, macOS and Linux.** It combines an editable two-pane workspace with an independent Rust comparison engine. No account, server, telemetry or file upload is needed.
+**EX Diff is an offline desktop comparison and merge tool for Windows, macOS and Linux.** It combines an editable two-pane workspace with an independent Rust comparison engine. No account, server, telemetry or file upload is needed.
 
 > **Status: public preview v0.1.0-preview.1; M14 large-data development.** M0–M12 delivered the first working comparison suite, including database comparison and a standalone CLI/batch runner. M13 editing passed CI and was merged; M14 adds disk-backed record and large-text indexes. These development changes are not part of the published preview. This is not a claim that every item in the long-term Beyond Compare replacement plan is complete. See the [roadmap](docs/ROADMAP.md) and [handoff](docs/HANDOFF_2026-11-27.md) for precise status and verification evidence.
 
@@ -92,7 +92,7 @@ Without an output path, the CLI prints only summary counts and source fingerprin
 
 ## Install and system integration
 
-The first public build, [v0.1.0-preview.1](https://github.com/xzcode/diff-ex/releases/tag/v0.1.0-preview.1), is available. Use the [published-name SHA-256 manifest](https://github.com/xzcode/diff-ex/releases/download/v0.1.0-preview.1/SHA256SUMS-published.txt). [Installed key-path smoke tests](docs/NATIVE_ACCEPTANCE.md) passed on Windows NSIS, Linux DEB and macOS universal APP. See [Releases](https://github.com/xzcode/diff-ex/releases), [Changelog](CHANGELOG.md) and [system integration](docs/SYSTEM_INTEGRATION.md). Desktop opens and drag/drop are type-aware. Use `diff-ex --compare -- left.txt right.txt` to open a pair; `.diffexbatch` opens a reusable batch manifest without executing it. Optional Windows/Linux context menus and a macOS Finder Quick Action script are provided separately. CLI archives are included in the release workflow with SHA-256 checksums. Windows installers are unsigned; macOS is ad-hoc signed and not notarized.
+The first public build, [v0.1.0-preview.1](https://github.com/xzcode/ex-diff/releases/tag/v0.1.0-preview.1), is available. Use the [published-name SHA-256 manifest](https://github.com/xzcode/ex-diff/releases/download/v0.1.0-preview.1/SHA256SUMS-published.txt). [Installed key-path smoke tests](docs/NATIVE_ACCEPTANCE.md) passed on Windows NSIS, Linux DEB and macOS universal APP. See [Releases](https://github.com/xzcode/ex-diff/releases), [Changelog](CHANGELOG.md) and [system integration](docs/SYSTEM_INTEGRATION.md). Desktop opens and drag/drop are type-aware. Use `diff-ex --compare -- left.txt right.txt` to open a pair; `.diffexbatch` opens a reusable batch manifest without executing it. Optional Windows/Linux context menus and a macOS Finder Quick Action script are provided separately. CLI archives are included in the release workflow with SHA-256 checksums. Windows installers are unsigned; macOS is ad-hoc signed and not notarized.
 
 ## Screenshots
 
@@ -106,7 +106,7 @@ The screenshots below show the original v0.1.0 production browser preview before
 
 ## Get and build
 
-Download the public [v0.1.0-preview.1 release](https://github.com/xzcode/diff-ex/releases/tag/v0.1.0-preview.1). Development builds are available from successful [desktop workflows](https://github.com/xzcode/diff-ex/actions/workflows/ci.yml) under **Artifacts**; those downloads require GitHub sign-in.
+Download the public [v0.1.0-preview.1 release](https://github.com/xzcode/ex-diff/releases/tag/v0.1.0-preview.1). Development builds are available from successful [desktop workflows](https://github.com/xzcode/ex-diff/actions/workflows/ci.yml) under **Artifacts**; those downloads require GitHub sign-in.
 
 | Platform | Artifact | Contents |
 | --- | --- | --- |
@@ -114,7 +114,7 @@ Download the public [v0.1.0-preview.1 release](https://github.com/xzcode/diff-ex
 | macOS Intel / Apple Silicon | `diff-ex-macos-universal` | Universal `.dmg` and zipped `.app` |
 | Linux x64 | `diff-ex-linux-x64` | `.deb` and `.AppImage` |
 
-These are development artifact names. Public versions are published to [Releases](https://github.com/xzcode/diff-ex/releases) after verification and all platform builds and installed smoke tests succeed. [The handoff](docs/HANDOFF_2026-11-27.md) records the builds and checks actually completed.
+These are development artifact names. Public versions are published to [Releases](https://github.com/xzcode/ex-diff/releases) after verification and all platform builds and installed smoke tests succeed. [The handoff](docs/HANDOFF_2026-11-27.md) records the builds and checks actually completed.
 
 ### Prerequisites
 
@@ -193,4 +193,8 @@ Remaining scope includes variable-length binary edits, native workbook write-bac
 
 ### Product scope
 
-Diff EX is a comparison and merge tool. Database and SSH/SFTP comparisons are read-only. It does not write back to databases, synchronize remote hosts, migrate databases, or run background replication. Local folder comparison and explicitly initiated local merge/synchronization remain supported.
+EX Diff is a comparison and merge tool. Database and SSH/SFTP comparisons are read-only. It does not write back to databases, synchronize remote hosts, migrate databases, or run background replication. Local folder comparison and explicitly initiated local merge/synchronization remain supported.
+
+### Naming and upgrade compatibility
+
+The project is now **EX Diff** at [xzcode/ex-diff](https://github.com/xzcode/ex-diff). The desktop display name changes from the former Diff EX name. Existing `diff-ex` and `diff-ex-cli` commands, application identifier, workspace storage and `.diffexbatch` associations are retained deliberately. Historical release assets and their checksums remain unchanged. Version 0.1.1 is a development candidate until its builds and installed checks pass.

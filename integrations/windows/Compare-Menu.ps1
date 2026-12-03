@@ -11,7 +11,7 @@ $root = [Microsoft.Win32.Registry]::CurrentUser
 if ($Action -eq 'Install') {
   if (-not $Executable) { throw 'Pass -Executable with the full path to diff-ex.exe.' }
   $exe = (Resolve-Path -LiteralPath $Executable).ProviderPath
-  if (-not (Test-Path -LiteralPath $exe -PathType Leaf) -or [IO.Path]::GetExtension($exe) -ne '.exe' -or $exe.Contains('"') -or $exe.Contains('%')) { throw 'Choose a valid local Diff EX executable.' }
+  if (-not (Test-Path -LiteralPath $exe -PathType Leaf) -or [IO.Path]::GetExtension($exe) -ne '.exe' -or $exe.Contains('"') -or $exe.Contains('%')) { throw 'Choose a valid local EX Diff executable.' }
   foreach ($path in $keys) {
     $existing = $root.OpenSubKey($path)
     if ($existing) {
@@ -22,7 +22,7 @@ if ($Action -eq 'Install') {
   foreach ($path in $keys) {
     $key = $root.CreateSubKey($path)
     try {
-      $key.SetValue('', 'Compare with Diff EX')
+      $key.SetValue('', 'Compare with EX Diff')
       $key.SetValue('DiffEXOwner', $marker)
       $key.SetValue('Icon', ('"' + $exe + '",0'))
       $key.SetValue('MultiSelectModel', 'Single')
@@ -31,7 +31,7 @@ if ($Action -eq 'Install') {
       finally { $command.Dispose() }
     } finally { $key.Dispose() }
   }
-  Write-Output 'Installed for the current user. Select a file/folder, then open its counterpart in Diff EX.'
+  Write-Output 'Installed for the current user. Select a file/folder, then open its counterpart in EX Diff.'
 } else {
   foreach ($path in $keys) {
     $existing = $root.OpenSubKey($path)
@@ -41,5 +41,5 @@ if ($Action -eq 'Install') {
       if ($owned) { $root.DeleteSubKeyTree($path, $false) }
     }
   }
-  Write-Output 'Removed Diff EX Explorer context menus owned by this script.'
+  Write-Output 'Removed EX Diff Explorer context menus owned by this script.'
 }

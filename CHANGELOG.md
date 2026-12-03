@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.1 (development candidate)
+
+- Rename the public product to EX Diff and update the canonical repository to `xzcode/ex-diff`.
+- Preserve existing application, workspace, CLI and file-association identifiers.
+- Refine theme readability, comparison canvas sizing and independently scrollable source panels.
+- Keep the active tab visible when filenames change its title or the window is resized.
+- Keep database and SSH/SFTP comparisons read-only; no remote or database synchronization.
+
 ## Unreleased — M13/M14 editing and large data
 
 - Native length-preserving binary copy editing with full source fingerprint and atomic no-overwrite export.

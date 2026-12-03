@@ -24,7 +24,7 @@
   "Impossible de restaurer l’espace de travail. Enregistrement automatique suspendu : ",
   "Attendez la fin de l’opération de fichier ou annulez la synchronisation avant de fermer.",
   "Restauration inachevée. Fermer sans remplacer l’espace de travail enregistré ?",
-  "Fermer Diff EX",
+  "Fermer EX Diff",
   "Certaines modifications ne sont pas enregistrées dans les fichiers originaux. Les conserver dans l’espace de travail et fermer ?",
   "Modifications non enregistrées",
   "Impossible d’enregistrer l’espace de travail. Gardez la fenêtre ouverte, vérifiez l’espace disque et réessayez.",

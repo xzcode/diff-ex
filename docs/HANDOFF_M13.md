@@ -14,4 +14,4 @@ The first full CI passed native core, desktop command checks, CLI and all databa
 
 ## Final M13 status
 
-[Corrected full CI](https://github.com/xzcode/diff-ex/actions/runs/46342127997) passed, including the exact table-edit input and restored draft CSV download. Source and documentation were fast-forwarded into master at 82e8c525d0779bca3dd31f775db0d7094dc89f6c. No public release asset was replaced.
+[Corrected full CI](https://github.com/xzcode/ex-diff/actions/runs/46342127997) passed, including the exact table-edit input and restored draft CSV download. Source and documentation were fast-forwarded into master at 82e8c525d0779bca3dd31f775db0d7094dc89f6c. No public release asset was replaced.

@@ -51,7 +51,7 @@ onBeforeUnmount(()=>{alive=false;stop();refEpoch.left++;refEpoch.right++})
 </script>
 <template>
   <section class="asset-module git-workspace">
-    <div class="version-sources">
+    <div class="version-sources git-sources">
       <div v-for="side in sides" :key="side" class="version-source">
         <header><GitBranch :size="16"/><strong>{{ t(side==='left'?'LEFT':'RIGHT') }}</strong></header>
         <label>{{ t('Git repository') }}<span class="field-pair"><input :data-git-repo="side" :value="source(side).repository" @input="patch(side,{repository:($event.target as HTMLInputElement).value})"/><button class="btn-icon" :disabled="!isDesktop" :title="t('Open folder')" @click="browse(side)"><FolderOpen :size="16"/></button></span></label>

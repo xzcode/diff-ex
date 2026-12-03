@@ -12,10 +12,10 @@ cleanup(){
   rm -rf "$d"
 }
 trap cleanup EXIT
-zip=$(find "$package_dir" -name 'Diff-EX-macos-universal.zip' -type f -print -quit)
+zip=$(find "$package_dir" -name 'EX-Diff-macos-universal.zip' -type f -print -quit)
 test -n "$zip"
 ditto -x -k "$zip" "$d"
-app="$d/Diff EX.app"
+app="$d/EX Diff.app"
 exe="$app/Contents/MacOS/diff-ex"
 test -x "$exe"
 codesign --verify --deep --strict "$app"

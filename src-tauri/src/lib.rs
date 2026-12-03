@@ -834,7 +834,7 @@ pub fn run() {
             save_workspace
         ])
         .build(tauri::generate_context!())
-        .expect("Unable to start Diff EX")
+        .expect("Unable to start EX Diff")
         .run(|app, event| {
             if matches!(&event, tauri::RunEvent::Exit) {
                 if let Some(state) = app.try_state::<AppState>() {

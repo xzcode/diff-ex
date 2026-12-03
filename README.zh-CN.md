@@ -1,14 +1,14 @@
 <div align="center">
-  <img src="assets/ex-brand/icon.png" width="80" height="80" alt="Diff EX logo" />
-  <h1>Diff EX</h1>
+  <img src="assets/ex-brand/icon.png" width="80" height="80" alt="EX Diff logo" />
+  <h1>EX Diff</h1>
   <p>比较文件，理解差异，自由合并。</p>
   <p><a href="README.md">English</a> · <strong>简体中文</strong></p>
 </div>
 
-[![构建状态](https://github.com/xzcode/diff-ex/actions/workflows/ci.yml/badge.svg)](https://github.com/xzcode/diff-ex/actions/workflows/ci.yml)
+[![构建状态](https://github.com/xzcode/ex-diff/actions/workflows/ci.yml/badge.svg)](https://github.com/xzcode/ex-diff/actions/workflows/ci.yml)
 [![许可证](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 
-**Diff EX 是 EX 系列的本地离线桌面对比与合并工具，目标平台为 Windows、macOS、Linux。** 界面采用 Vue 3 + Monaco，原生文件操作和对比引擎使用 Rust，通过 Tauri 2 连接。无需注册、服务端或上传文件，没有遥测。
+**EX Diff 是 EX 系列的本地离线桌面对比与合并工具，目标平台为 Windows、macOS、Linux。** 界面采用 Vue 3 + Monaco，原生文件操作和对比引擎使用 Rust，通过 Tauri 2 连接。无需注册、服务端或上传文件，没有遥测。
 
 > **当前状态：公开预览版 v0.1.0-preview.1，M14 大数据能力开发。** M0–M12 首版核心已交付，M13 编辑功能已通过 CI 并合入主分支；M14 开发线新增外存数据库与大文本索引。开发线功能尚未进入已发布的预览版。最初规划的完整专业工具功能仍按阶段推进。具体已完成和未完成范围见[阶段计划](docs/ROADMAP.md)及[交接记录](docs/HANDOFF_2026-11-27.md)。
 
@@ -90,7 +90,7 @@ diff-ex-cli large-text old.log new.log --output differences.json
 
 ## 安装及系统集成
 
-首个公开版本 [v0.1.0-preview.1](https://github.com/xzcode/diff-ex/releases/tag/v0.1.0-preview.1) 已发布。请使用[实际下载文件名的 SHA-256 校验清单](https://github.com/xzcode/diff-ex/releases/download/v0.1.0-preview.1/SHA256SUMS-published.txt)。Windows NSIS、Linux DEB、macOS 通用 APP 的[安装后关键路径验收](docs/NATIVE_ACCEPTANCE.md)已通过。查看 [Releases](https://github.com/xzcode/diff-ex/releases)、[更新记录](CHANGELOG.md) 和[系统集成说明](docs/SYSTEM_INTEGRATION.md)。文件拖放与系统打开自动识别类型；`diff-ex --compare -- left.txt right.txt` 打开比较文件对；`.diffexbatch` 可导入任务但不会自动执行。Windows/Linux 可选右键菜单，macOS Finder 快速操作脚本独立提供。发布流程包含独立 CLI 和 SHA-256 校验文件。Windows 安装包未签名，macOS ad-hoc 签名未公证。
+首个公开版本 [v0.1.0-preview.1](https://github.com/xzcode/ex-diff/releases/tag/v0.1.0-preview.1) 已发布。请使用[实际下载文件名的 SHA-256 校验清单](https://github.com/xzcode/ex-diff/releases/download/v0.1.0-preview.1/SHA256SUMS-published.txt)。Windows NSIS、Linux DEB、macOS 通用 APP 的[安装后关键路径验收](docs/NATIVE_ACCEPTANCE.md)已通过。查看 [Releases](https://github.com/xzcode/ex-diff/releases)、[更新记录](CHANGELOG.md) 和[系统集成说明](docs/SYSTEM_INTEGRATION.md)。文件拖放与系统打开自动识别类型；`diff-ex --compare -- left.txt right.txt` 打开比较文件对；`.diffexbatch` 可导入任务但不会自动执行。Windows/Linux 可选右键菜单，macOS Finder 快速操作脚本独立提供。发布流程包含独立 CLI 和 SHA-256 校验文件。Windows 安装包未签名，macOS ad-hoc 签名未公证。
 
 ## 界面截图
 
@@ -104,7 +104,7 @@ diff-ex-cli large-text old.log new.log --output differences.json
 
 ## 获取安装包
 
-公开预览版请直接前往 [GitHub Release](https://github.com/xzcode/diff-ex/releases/tag/v0.1.0-preview.1) 下载。开发构建仍可从成功的 GitHub Actions 工作流 Artifacts 区域获取。
+公开预览版请直接前往 [GitHub Release](https://github.com/xzcode/ex-diff/releases/tag/v0.1.0-preview.1) 下载。开发构建仍可从成功的 GitHub Actions 工作流 Artifacts 区域获取。
 
 | 平台 | 产物名称 | 包含文件 |
 | --- | --- | --- |
@@ -112,7 +112,7 @@ diff-ex-cli large-text old.log new.log --output differences.json
 | macOS Intel / Apple Silicon | `diff-ex-macos-universal` | 通用架构 `.dmg`、打包后的 `.app` |
 | Linux x64 | `diff-ex-linux-x64` | `.deb`、`.AppImage` |
 
-公开预览版已发布；后续版本在完整验证及三平台打包验收通过后发布到 [Releases](https://github.com/xzcode/diff-ex/releases)。实际构建和验证记录见[交接文档](docs/HANDOFF_2026-11-27.md)。
+公开预览版已发布；后续版本在完整验证及三平台打包验收通过后发布到 [Releases](https://github.com/xzcode/ex-diff/releases)。实际构建和验证记录见[交接文档](docs/HANDOFF_2026-11-27.md)。
 
 ## 开发与构建
 
@@ -179,4 +179,8 @@ cargo check --locked -p diff-ex
 
 ### 产品范围
 
-Diff EX 专注差异对比和合并。数据库及 SSH/SFTP 仅提供只读比较，不进行数据库写回、数据库迁移、远程主机同步或后台数据复制。保留本地目录对比和用户明确发起的本地合并/同步。
+EX Diff 专注差异对比和合并。数据库及 SSH/SFTP 仅提供只读比较，不进行数据库写回、数据库迁移、远程主机同步或后台数据复制。保留本地目录对比和用户明确发起的本地合并/同步。
+
+### 命名及升级兼容
+
+项目现统一命名为 **EX Diff**，仓库为 [xzcode/ex-diff](https://github.com/xzcode/ex-diff)。桌面显示名称采用新名称，原有 `diff-ex`、`diff-ex-cli` 命令、应用标识、工作区存储和 `.diffexbatch` 文件关联保持兼容。历史版本安装包及校验值保持不变。0.1.1 仍为开发候选，构建及安装验收通过后再发布。
