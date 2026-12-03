@@ -1,45 +1,50 @@
 {
   "brand_version": "2.0",
-  "revision": "2.3",
+  "revision": "2.4",
   "repository": "xzcode/ex-brand",
-  "commit": "9f7612b8f5135e22695a854dd73cdcf3f0cf832e",
+  "commit": "d323d9f81769b0c82ec561887cd49130a57c15c4",
   "product": "diff-ex",
-  "native_sha256": "35b585faeaacb10722e8223e4316841cba81643c3accecb6b45cc63f650b4bb2",
-  "approved_reference_sha256": "622a733f5003f1c2765edc5c32f8a25db1b4f12c271599dc88b25c75a59823e2",
-  "quality": "actual approved source-derived 384px transparent raster; larger sizes interpolated",
+  "native_sha256": "736335d9a72fafb934a7d24c67729232cb65434a291b50e1d9a8ed4e722a74e6",
+  "quality": "Verified approved raster source, transparent platform exports; larger sizes interpolated.",
+  "current_asset_id": "ex-diff",
+  "source_sha256": "50a95e0518826ecd3bebed19c9893f99a1a2e1927db16ebb21dde2495ec26e12",
   "files": {
     "assets/ex-brand/icon.png": {
-      "sha256": "35b585faeaacb10722e8223e4316841cba81643c3accecb6b45cc63f650b4bb2",
-      "source": "design/v2.0/products/ex-diff/v2.3/native.png"
-    },
-    "src-tauri/icons/32x32.png": {
-      "sha256": "6a568f3166ae0cd749df57d316f1a790fcec670a56cbe1e177ef54d77ba3b2c3",
-      "source": "design/v2.0/products/ex-diff/v2.3/32.png"
-    },
-    "src-tauri/icons/128x128.png": {
-      "sha256": "aa9335df9a6bcfec72fd2fe70cd5c28ce5d7378a47894f5130c99c91770297c4",
-      "source": "design/v2.0/products/ex-diff/v2.3/128.png"
-    },
-    "src-tauri/icons/128x128@2x.png": {
-      "sha256": "f2e9f4da9e970eaaccc44f1bacaeb60dfb2a174f79dc55dcb2d9f53b2f9a9524",
-      "source": "design/v2.0/products/ex-diff/v2.3/256.png"
-    },
-    "src-tauri/icons/icon.ico": {
-      "sha256": "1c06c313108a7ed2e7f06effbda7aa4a13e0ef7397b6249e6655007ccd99640b",
-      "source": "design/v2.0/products/ex-diff/v2.3/icon.ico"
-    },
-    "src-tauri/icons/icon.icns": {
-      "sha256": "d69d1dac6d0a32cf21372ef230fc444caf85b80ef5181aff5ca3b4aa86d09632",
-      "source": "design/v2.0/products/ex-diff/v2.3/icon.icns"
-    },
-    "src-tauri/icons/icon.png": {
-      "sha256": "5de49e6b76c7af8b0b563af48a1c117ac4f0d8ea4baae65c98d732cfd91143fe",
-      "source": "design/v2.0/products/ex-diff/v2.3/512.png"
+      "sha256": "736335d9a72fafb934a7d24c67729232cb65434a291b50e1d9a8ed4e722a74e6",
+      "source": "design/v2.0/rollout/v2.4/icons/ex-diff/native.png"
     },
     "public/ex-brand.png": {
-      "sha256": "35b585faeaacb10722e8223e4316841cba81643c3accecb6b45cc63f650b4bb2",
-      "source": "design/v2.0/products/ex-diff/v2.3/native.png"
+      "sha256": "736335d9a72fafb934a7d24c67729232cb65434a291b50e1d9a8ed4e722a74e6",
+      "source": "design/v2.0/rollout/v2.4/icons/ex-diff/native.png"
+    },
+    "src-tauri/icons/128x128.png": {
+      "sha256": "739097580800bd5112653a1a5b9b1ec00289bd8381911ea8f045bd72b15bebbe",
+      "source": "design/v2.0/rollout/v2.4/icons/ex-diff/128.png"
+    },
+    "src-tauri/icons/128x128@2x.png": {
+      "sha256": "b1bed06b4d4436bd3d73e898cb51fd626e80b376f5003f8d88b48e91a90156ae",
+      "source": "design/v2.0/rollout/v2.4/icons/ex-diff/256.png"
+    },
+    "src-tauri/icons/32x32.png": {
+      "sha256": "59adb4323bdebcdd4154c30f2acfad0c759ab8cbd0e09656d840e621a19d8b07",
+      "source": "design/v2.0/rollout/v2.4/icons/ex-diff/32.png"
+    },
+    "src-tauri/icons/icon.icns": {
+      "sha256": "3ba90b464f5002587695f99647c53fe6646aac4492dcfcad2e46cfd666f7d41f",
+      "source": "design/v2.0/rollout/v2.4/icons/ex-diff/icon.icns"
+    },
+    "src-tauri/icons/icon.ico": {
+      "sha256": "0da65addf47ddc528300427a7fe9096ade7c9320bcaba61c18511a1764506abe",
+      "source": "design/v2.0/rollout/v2.4/icons/ex-diff/icon.ico"
+    },
+    "src-tauri/icons/icon.png": {
+      "sha256": "dc54537d77cd785f7cd84d4cf29bdd5d4625aacb78ca631ec7c67b83b28a8e9b",
+      "source": "design/v2.0/rollout/v2.4/icons/ex-diff/512.png"
+    },
+    "public/diff-ex.svg": {
+      "sha256": "8ed0eed28e007c9040f270dffb3e377a522d8d87a02bfa3ae9e7bf977cffab16",
+      "source": "SVG wrapper of design/v2.0/rollout/v2.4/icons/ex-diff/native.png"
     }
   },
-  "notes": "Owner-approved opposing-arrow tile; EX Diff only. System status glyphs and app identifier unchanged."
+  "notes": "Existing status/tray glyphs and application identifiers are unchanged. Mobile builds and native shell appearance still require platform verification."
 }
