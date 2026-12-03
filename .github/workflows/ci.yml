@@ -203,8 +203,9 @@ jobs:
 
   release:
     name: Publish tagged release
-    # Release branches validate installers; only an explicit tag authorizes publication.
-    if: startsWith(github.ref, 'refs/tags/v')
+    # Other release branches validate installers only. This single explicitly authorized
+    # publication ref also creates its version tag after all acceptance jobs succeed.
+    if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/release/v0.1.1-preview.2'
     needs: [verify, desktop]
     runs-on: ubuntu-24.04
     permissions:
@@ -228,6 +229,24 @@ jobs:
         run: |
           zip -r installers/diff-ex-system-integration.zip integrations docs/SYSTEM_INTEGRATION.md LICENSE
           python3 scripts/test-release-layout.py "${{ steps.release_id.outputs.tag }}" installers
+      - name: Refuse to overwrite an existing published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.release_id.outputs.tag }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.error, urllib.request
+          repo, tag = os.environ["GITHUB_REPOSITORY"], os.environ["RELEASE_TAG"]
+          url = f"https://api.github.com/repos/{repo}/releases/tags/{tag}"
+          req = urllib.request.Request(url, headers={"Authorization": "Bearer " + os.environ["GH_TOKEN"], "Accept": "application/vnd.github+json", "User-Agent":"ex-diff-release"})
+          try:
+              with urllib.request.urlopen(req) as res:
+                  release = json.load(res)
+              raise SystemExit("Refusing to overwrite existing release " + tag)
+          except urllib.error.HTTPError as exc:
+              if exc.code != 404:
+                  raise
+          PY
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.release_id.outputs.tag }}

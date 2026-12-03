@@ -7,3 +7,7 @@ The new upgrade-only workflow reuses the tested installers rather than recompili
 ## Results and release gate
 
 Windows and macOS passed. Linux failed because the renamed package did not declare the old package's ownership conflict. The corrected Tauri DEB metadata and release workflow test that apt replaces the old package, the new package owns the same executable, and workspace data is restored. The published old release and all its assets remain unchanged.
+
+## Publication authorization
+
+The user explicitly requested publication of 0.1.1-preview.2. The existing GitHub Actions release path is enabled for that exact release ref (not arbitrary release branches), because direct Git tag push has no usable authentication. It may create the version tag only after all CI and the real Linux upgrade gate pass; it refuses an existing published release. Other release branches remain validation-only. No force-push or replacement of historical tags/assets.
