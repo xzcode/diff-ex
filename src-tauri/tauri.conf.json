@@ -65,6 +65,9 @@
     "license": "Apache-2.0",
     "linux": {
       "deb": {
+        "conflicts": ["diff-ex"],
+        "replaces": ["diff-ex"],
+        "provides": ["diff-ex"],
         "files": {
           "/usr/share/mime/packages/com.xzcode.diffex.batch.xml": "../integrations/linux/diffexbatch.xml"
         },

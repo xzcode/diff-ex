@@ -116,6 +116,31 @@ jobs:
         run: npm run desktop:build -- --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
         env:
           APPLE_SIGNING_IDENTITY: '-'
+      - name: Upgrade from published Linux 0.1.0 (release gate)
+        if: runner.os == 'Linux' && (startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/heads/release/v'))
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/test-upgrade-workspace.py prepare
+          old="$RUNNER_TEMP/ex-diff-upgrade/Diff.EX_0.1.0_amd64.deb"
+          new=$(find target -path '*/bundle/deb/*.deb' -print -quit)
+          test -n "$new"
+          new=$(realpath "$new")
+          test "$(dpkg-deb -f "$old" Package)" = diff-ex
+          test "$(dpkg-deb -f "$new" Package)" = ex-diff
+          for field in Conflicts Replaces Provides; do
+            dpkg-deb -f "$new" "$field" | grep -Eq '(^|[,[:space:]])diff-ex($|[,[:space:]])'
+          done
+          sudo apt-get install -y "$old"
+          dbus-run-session -- xvfb-run -a python3 scripts/test-upgrade-workspace.py capture "$(command -v diff-ex)"
+          sudo apt-get install -y "$new"
+          test "$(dpkg-query -W -f='${Status}' ex-diff)" = 'install ok installed'
+          test "$(dpkg-query -W -f='${Version}' ex-diff)" = "$(dpkg-deb -f "$new" Version)"
+          if dpkg-query -W -f='${Status}' diff-ex 2>/dev/null | grep -qx 'install ok installed'; then
+            echo 'Legacy package still installed' >&2; exit 1
+          fi
+          dpkg-query -S /usr/bin/diff-ex | grep -q '^ex-diff: '
+          dbus-run-session -- xvfb-run -a python3 scripts/test-upgrade-workspace.py verify "$(command -v diff-ex)"
       - name: Installed Linux DEB acceptance
         if: runner.os == 'Linux'
         shell: bash
