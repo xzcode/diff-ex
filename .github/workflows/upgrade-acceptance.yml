@@ -1,0 +1,106 @@
+name: M16 upgrade compatibility
+on:
+  push:
+    branches: ['work/m16-upgrade-acceptance']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  upgrade:
+    name: Upgrade · ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x64
+            os: ubuntu-22.04
+          - platform: windows-x64
+            os: windows-latest
+          - platform: macos-universal
+            os: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Verify previously tested candidate identity
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${GITHUB_REPOSITORY}/actions/runs/46843602947" --jq '[.head_sha,.status,.conclusion] | @tsv' > candidate.txt
+          printf '4c3fd1527f0612bb6b832b9bdfd9fa77ab8b2bba\tcompleted\tsuccess\n' > expected.txt
+          diff -u expected.txt candidate.txt
+      - uses: actions/download-artifact@v8
+        with:
+          name: diff-ex-${{ matrix.platform }}
+          path: candidate
+          github-token: ${{ github.token }}
+          run-id: '46843602947'
+      - name: Download and verify published 0.1.0 installer
+        run: python scripts/test-upgrade-workspace.py prepare
+      - name: Linux DEB upgrade and workspace recovery
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev librsvg2-dev xvfb xauth dbus-x11
+          old="$RUNNER_TEMP/ex-diff-upgrade/Diff.EX_0.1.0_amd64.deb"
+          new=$(find candidate -name '*.deb' -type f -print -quit)
+          test -n "$new"
+          echo "Old package: $(dpkg-deb -f "$old" Package Version)"
+          echo "New package: $(dpkg-deb -f "$new" Package Version)"
+          sudo apt-get install -y "$old"
+          dbus-run-session -- xvfb-run -a python scripts/test-upgrade-workspace.py capture "$(command -v diff-ex)"
+          sudo apt-get install -y "$(realpath "$new")"
+          test "$(dpkg-query -W -f='${Version}' "$(dpkg-deb -f "$new" Package)")" = "$(dpkg-deb -f "$new" Version)"
+          dbus-run-session -- xvfb-run -a python scripts/test-upgrade-workspace.py verify "$(command -v diff-ex)"
+      - name: Windows NSIS upgrade and workspace recovery
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:RUNNER_TEMP 'ex-diff-upgrade'
+          $install = Join-Path $root 'app'
+          $old = Join-Path $root 'Diff.EX_0.1.0_x64-setup.exe'
+          $new = @(Get-ChildItem candidate -Recurse -File -Filter '*setup.exe')
+          if ($new.Count -ne 1) { throw 'Expected one new NSIS installer' }
+          function Install-Package($path) {
+            $p = Start-Process -FilePath $path -ArgumentList "/S /D=$install" -PassThru -Wait
+            if ($p.ExitCode -ne 0) { throw "Installer failed: $($p.ExitCode)" }
+          }
+          function Find-Executable {
+            $e = @(Get-ChildItem -LiteralPath $install -Recurse -File | Where-Object { $_.Name -in @('diff-ex.exe','Diff EX.exe','EX Diff.exe') })
+            if ($e.Count -ne 1) { throw 'Expected one installed executable' }
+            return $e[0].FullName
+          }
+          Install-Package $old
+          python scripts/test-upgrade-workspace.py capture (Find-Executable)
+          if ($LASTEXITCODE -ne 0) { throw 'Old application fixture failed' }
+          Install-Package $new[0].FullName
+          python scripts/test-upgrade-workspace.py verify (Find-Executable)
+          if ($LASTEXITCODE -ne 0) { throw 'Upgrade workspace verification failed' }
+      - name: macOS renamed bundle and workspace recovery
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/ex-diff-upgrade"
+          old="$root/Diff-EX-macos-universal.zip"
+          new=$(find candidate -name 'EX-Diff-macos-universal.zip' -type f -print -quit)
+          test -n "$new"
+          mkdir "$root/old" "$root/new"
+          ditto -x -k "$old" "$root/old"
+          ditto -x -k "$new" "$root/new"
+          codesign --verify --deep --strict "$root/new/EX Diff.app"
+          python scripts/test-upgrade-workspace.py capture "$root/old/Diff EX.app/Contents/MacOS/diff-ex"
+          python scripts/test-upgrade-workspace.py verify "$root/new/EX Diff.app/Contents/MacOS/diff-ex"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: upgrade-logs-${{ matrix.platform }}
+          path: ${{ runner.temp }}/ex-diff-upgrade/*.log
+          if-no-files-found: ignore
